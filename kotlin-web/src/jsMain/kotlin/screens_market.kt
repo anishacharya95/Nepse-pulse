@@ -138,8 +138,7 @@ object TransactionStats {
 
     // Once the exchange is closed, the persisted latest-session counts remain
     // the correct ranking until the next live session starts.
-    fun isFresh(): Boolean = counts.isNotEmpty() &&
-        (Ctx.market?.marketOpen != true || nowMs() - at < 300_000.0)
+    fun isFresh(): Boolean = counts.isNotEmpty() && nowMs() - at < 300_000.0
 
     fun addListener(listener: (Boolean, String?) -> Unit) {
         waiting.add(listener)
@@ -173,14 +172,6 @@ fun transactionCountFor(symbol: String): Int? = TransactionStats.counts[symbol.u
  * nothing is estimated or synthesised.
  */
 fun loadTransactionCounts(force: Boolean = false, onDone: (Boolean, String?) -> Unit = { _, _ -> }) {
-    val symbols = Ctx.quotes
-        .filter { (it.volume ?: 0.0) > 0.0 && it.symbol != "—" }
-        .map { it.symbol.uppercase() }
-        .distinct()
-    if (symbols.isEmpty()) {
-        onDone(false, "No traded securities in this market snapshot")
-        return
-    }
     if (!force && TransactionStats.isFresh()) {
         onDone(true, null)
         return
@@ -189,51 +180,45 @@ fun loadTransactionCounts(force: Boolean = false, onDone: (Boolean, String?) -> 
     if (TransactionStats.loading) return
     TransactionStats.loading = true
     TransactionStats.error = null
-    val found = LinkedHashMap<String, Int>()
-    var index = 0
-    var active = 0
-    var settled = false
 
-    fun settle() {
-        if (index < symbols.size || active > 0 || settled) return
-        settled = true
-        TransactionStats.counts = found.toMap()
-        TransactionStats.error = if (found.isEmpty()) "The floorsheet cache did not return contract totals." else null
-        TransactionStats.finish(found.isNotEmpty())
-    }
-
-    fun release() {
-        active -= 1
-        settle()
-    }
-
-    lateinit var pump: () -> Unit
-    pump = {
-        while (active < 6 && index < symbols.size) {
-            val symbol = symbols[index]
-            index += 1
-            active += 1
-            Http.get(
-                "/api/floorsheet-cache?symbol=" + encode(symbol) + "&limit=1",
-                ttlMs = 600_000.0,
-                force = force,
-                timeoutMs = 25_000,
-                onData = { payload ->
-                    val total = num(pick(payload, "total", "count", "totalTransactions", "totalCount", "totalRecords"))
-                ?.toInt() ?: num(pick(payload?.data, "total", "count", "totalTransactions", "totalCount", "totalRecords"))?.toInt()
-                    if (total != null && total >= 0) found[symbol] = total
-                    release()
-                    pump()
-                },
-                onError = {
-                    release()
-                    pump()
+    // The backend aggregates the verified, complete daily floorsheet in SQLite.
+    // This single endpoint works after the exchange closes and survives backend
+    // restarts; do not fan out hundreds of per-symbol requests from the phone.
+    Http.get(
+        "/api/market/transactions",
+        ttlMs = 300_000.0,
+        force = force,
+        timeoutMs = 40_000,
+        onData = { payload ->
+            val rows = rowsOf(payload?.data)
+            val complete = payload?.complete == true
+            val found = LinkedHashMap<String, Int>()
+            if (complete) {
+                for (row in rows) {
+                    val symbol = text(pick(row, "symbol", "stockSymbol", "ticker"))?.uppercase() ?: continue
+                    val count = num(pick(row, "transactions", "transactionCount", "totalTransactions"))?.toInt() ?: continue
+                    if (symbol.isNotBlank() && count >= 0) found[symbol] = count
                 }
-            )
+            }
+            if (complete && found.isNotEmpty()) {
+                TransactionStats.counts = found.toMap()
+                TransactionStats.error = null
+            } else {
+                TransactionStats.error = if (TransactionStats.counts.isNotEmpty()) {
+                    "Showing the last verified completed-session snapshot; the provider has not marked a newer floorsheet complete."
+                } else {
+                    "The backend has not completed its verified daily floorsheet collection yet."
+                }
+            }
+            TransactionStats.finish(TransactionStats.counts.isNotEmpty())
+        },
+        onError = { message ->
+            TransactionStats.error = if (TransactionStats.counts.isNotEmpty()) {
+                "Showing the saved completed-session snapshot. Latest refresh failed: " + message
+            } else message
+            TransactionStats.finish(TransactionStats.counts.isNotEmpty())
         }
-        settle()
-    }
-    pump()
+    )
 }
 
 data class FlowRow(val quote: Quote, val metric: String)
@@ -243,10 +228,18 @@ fun volumeLeaders(): List<FlowRow> = Ctx.quotes
     .sortedByDescending { it.volume ?: 0.0 }
     .map { FlowRow(it, integer(it.volume)) }
 
-fun transactionLeaders(): List<FlowRow> = Ctx.quotes
-    .mapNotNull { quote -> transactionCountFor(quote.symbol)?.let { quote to it } }
-    .sortedByDescending { it.second }
-    .map { FlowRow(it.first, integer(it.second.toDouble())) }
+fun transactionLeaders(): List<FlowRow> {
+    val quotes = Ctx.quotes.associateBy { it.symbol.uppercase() }
+    return TransactionStats.counts.entries
+        .sortedByDescending { it.value }
+        .map { entry ->
+            val quote = quotes[entry.key] ?: Quote(
+                symbol = entry.key, name = entry.key, ltp = null, change = null, pct = null,
+                open = null, high = null, low = null, prev = null, volume = null, turnover = null
+            )
+            FlowRow(quote, integer(entry.value.toDouble()))
+        }
+}
 
 fun flowCard(
     title: String,
@@ -555,7 +548,8 @@ fun dashboardScreen(): HTMLElement {
             movers.appendChild(moversCard("Top losers", "Weakest verified moves this session", if (apiLosers.isNotEmpty()) apiLosers else losers, false))
             wrap.appendChild(movers)
 
-            val volumeRows = volumeLeaders()
+            val providerVolumeRows = quotesOf(payload?.topTraded).ifEmpty { quotesOf(payload?.topVolume) }
+            val volumeRows = if (providerVolumeRows.isNotEmpty()) providerVolumeRows.map { FlowRow(it, integer(it.volume)) } else volumeLeaders()
             val flowCards = el("div", "grid-2")
             flowCards.appendChild(flowCard(
                 title = "Top volume",
