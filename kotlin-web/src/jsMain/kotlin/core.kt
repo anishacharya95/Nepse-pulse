@@ -443,8 +443,8 @@ fun loadMarket(force: Boolean = false, onDone: (Boolean, String?) -> Unit) {
             // return an empty/partial live array once NEPSE closes.
             if (payload.marketOpen == true && liveRows.size >= 20) {
                 Store.putJson("last-complete-market", payload)
-            } else if (payload.marketOpen != true && savedRows.size > liveRows.size) {
-                payload.live = saved.live
+            } else if (payload.marketOpen != true && savedRows.isNotEmpty()) {
+                if (savedRows.size > liveRows.size) payload.live = saved.live
                 if (rowsOf(payload.gainers).isEmpty()) payload.gainers = saved.gainers
                 if (rowsOf(payload.losers).isEmpty()) payload.losers = saved.losers
                 if (rowsOf(payload.topTurnover).isEmpty()) payload.topTurnover = saved.topTurnover
