@@ -915,7 +915,7 @@ fun profileScreen(): HTMLElement {
         info.appendChild(cardHead("About this build", "Migration and data source details"))
         val grid = el("div", "kv-grid")
         grid.appendChild(pair("App version", APP_VERSION))
-        grid.appendChild(pair("Platform", "Kotlin/JS + Capacitor Android"))
+        grid.appendChild(pair("Platform", "Kotlin/JS + native Kotlin Android"))
         grid.appendChild(pair("Backend", "nepse-pulse-1.onrender.com"))
         grid.appendChild(pair("Supabase", if (Auth.client != null) "Connected" else "Not configured"))
         grid.appendChild(pair("Feed status", if (Ctx.online) "Responding" else "Unreachable"))
