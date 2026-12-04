@@ -170,6 +170,7 @@ private fun render(root: HTMLElement, payload: dynamic, search: String = "", sel
     val indexMove = verifiedMove(index)
     val indexChange = indexMove.amount
     val indexPct = indexMove.percent
+    val indexDirection = indexChange ?: indexPct ?: 0.0
     val summary = data.summary
     val marketOpen = data.marketOpen
     val marketLabel = when {
@@ -435,7 +436,7 @@ private fun render(root: HTMLElement, payload: dynamic, search: String = "", sel
     val indexCard = el("div", "index-card")
     indexCard.appendChild(el("div", "card-kicker", "NEPSE INDEX"))
     indexCard.appendChild(el("div", "index-value", fmt(indexValue)))
-    val change = el("div", if ((indexChange ?: 0.0) >= 0) "positive index-change" else "negative index-change",
+    val change = el("div", if (indexDirection >= 0.0) "positive index-change" else "negative index-change",
         (if ((indexChange ?: 0.0) > 0) "+" else "") + (indexChange?.let { fixed(it) } ?: "—") + "  ·  " + pct(indexPct))
     indexCard.appendChild(change)
     indexCard.appendChild(el("div", "market-state", marketLabel))
@@ -577,7 +578,12 @@ private fun render(root: HTMLElement, payload: dynamic, search: String = "", sel
         val ltp = number(pick(row, "ltp", "lastTradedPrice", "close", "price"))
         val move = verifiedMove(row)
         val delta = move.amount
-        val changePct = move.percent
+        val rawChangePct = move.percent
+        val changePct = when (filterMode) {
+            "gainers" -> rawChangePct?.let { kotlin.math.abs(it) }
+            "losers" -> rawChangePct?.let { -kotlin.math.abs(it) }
+            else -> rawChangePct
+        }
         val volume = number(pick(row, "volume", "tradedShares", "quantity"))
         val rowNode = el("div", "table-row")
         val nameCell = el("div", "table-cell stock-name")
