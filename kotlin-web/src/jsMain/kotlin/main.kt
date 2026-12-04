@@ -416,8 +416,9 @@ fun main() {
     Theme.init()
     installBridge()
     val capacitor = window.asDynamic().Capacitor
-    val native = capacitor != null && capacitor != undefined &&
-        capacitor.isNativePlatform != null && capacitor.isNativePlatform() == true
+    val native = (capacitor != null && capacitor != undefined &&
+        capacitor.isNativePlatform != null && capacitor.isNativePlatform() == true) ||
+        (window.asDynamic().NP_NATIVE_APP != null && window.asDynamic().NP_NATIVE_APP != undefined)
     if (native) document.body?.classList?.add("native-app")
     Auth.init()
     Auth.onChange {
