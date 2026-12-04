@@ -321,6 +321,21 @@ data class Bar(
     val volume: Double
 )
 
+private fun parseMarketQuotes(rows: List<dynamic>): List<Quote> {
+    val mapped = rows.map { row ->
+        val base = quoteOf(row)
+        val sector = sectorFor(row)
+        if (sector.isBlank()) base else base.copy(sector = sector)
+    }.filter { it.symbol != "—" }
+    return mapped.groupBy { it.symbol.uppercase() }.values.map { group ->
+        group.firstOrNull {
+            val last = it.ltp
+            val previous = it.prev
+            last != null && previous != null && last > 0.0 && previous > 0.0
+        } ?: group.first()
+    }
+}
+
 fun quoteOf(row: dynamic): Quote {
     val symbol = text(pick(row, "symbol", "stockSymbol", "ticker", "securitySymbol", "code", "scrip"))?.uppercase() ?: "—"
     val name = text(pick(row, "companyName", "securityName", "company", "name", "description")) ?: symbol
@@ -414,11 +429,7 @@ private fun restoreLastMarketSnapshot(message: String): Boolean {
     if (rows.isEmpty()) return false
     Ctx.market = saved
     Ctx.marketAt = nowMs()
-    Ctx.quotes = rows.map { row ->
-        val base = quoteOf(row)
-        val sector = sectorFor(row)
-        if (sector.isBlank()) base else base.copy(sector = sector)
-    }.filter { it.symbol != "—" }.distinctBy { it.symbol.uppercase() }
+    Ctx.quotes = parseMarketQuotes(rows)
     Ctx.online = false
     Ctx.lastMarketError = message
     return Ctx.quotes.isNotEmpty()
@@ -456,12 +467,7 @@ fun loadMarket(force: Boolean = false, onDone: (Boolean, String?) -> Unit) {
             }
             Ctx.market = payload
             Ctx.marketAt = nowMs()
-            Ctx.quotes = rowsOf(payload.live).map { row ->
-                val base = quoteOf(row)
-                val sector = sectorFor(row)
-                if (sector.isBlank()) base else base.copy(sector = sector)
-            }.filter { it.symbol != "—" }
-                .distinctBy { it.symbol.uppercase() }
+            Ctx.quotes = parseMarketQuotes(rowsOf(payload.live))
             Ctx.online = true
             Ctx.lastMarketError = null
             onDone(true, null)
