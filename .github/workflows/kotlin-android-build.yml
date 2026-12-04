@@ -2,7 +2,7 @@ name: NEPSE Pulse Kotlin Android Build
 
 on:
   push:
-    branches: [kotlin-migration]
+    branches: ["freebuff/7b6db876d97da27f5c6452e8"]
     paths:
       - "kotlin-web/**"
       - ".github/workflows/kotlin-android-build.yml"
