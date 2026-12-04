@@ -725,6 +725,233 @@ fun tradersScreen(): HTMLElement {
 
 // ---------------------------------------------------------------- AI tools
 
+// ---------------------------------------------------------------- Quantix-style chart patterns and historical odds
+
+data class HistoricalOdds(
+    val samples: Int, val candidates: Int, val bullishProbability: Double?,
+    val medianReturn: Double?, val q10: Double?, val q90: Double?,
+    val windowBars: Int, val horizonBars: Int
+)
+
+data class ChartPatternSignal(
+    val name: String, val direction: String, val status: String,
+    val geometryScore: Int, val explanation: String,
+    val trigger: Double?, val invalidation: Double?, val measuredTarget: Double?
+)
+
+private data class PatternPivot(val index: Int, val price: Double, val high: Boolean)
+
+private fun historicalQuantile(sorted: List<Double>, q: Double): Double? {
+    if (sorted.isEmpty()) return null
+    if (sorted.size == 1) return sorted[0]
+    val position = q.coerceIn(0.0, 1.0) * (sorted.size - 1)
+    val lower = kotlin.math.floor(position).toInt()
+    val upper = kotlin.math.ceil(position).toInt()
+    return if (lower == upper) sorted[lower] else
+        sorted[lower] * (upper - position) + sorted[upper] * (position - lower)
+}
+
+/** Quantix-style nearest-window model; no directional probability below 24 analogues. */
+fun historicalAnalogueOdds(bars: List<Bar>, horizonBars: Int = 5, neighbours: Int = 40): HistoricalOdds {
+    val closes = bars.map { it.close }.filter { it.isFinite() && it > 0.0 }
+    val horizon = horizonBars.coerceAtLeast(1)
+    val window = min(20, max(5, closes.size / 4))
+    if (closes.size < window + horizon + 10) return HistoricalOdds(0, 0, null, null, null, null, window, horizon)
+    val base = closes[closes.size - window]
+    if (base <= 0.0) return HistoricalOdds(0, 0, null, null, null, null, window, horizon)
+    val current = (closes.size - window until closes.size).map { closes[it] / base }
+    val pairs = ArrayList<Pair<Double, Double>>()
+    val step = max(1, horizon / 2)
+    var end = window - 1
+    while (end + horizon < closes.size) {
+        val start = end - window + 1
+        val candidateBase = closes[start]
+        if (candidateBase > 0.0) {
+            var distance = 0.0
+            for (k in 0 until window) {
+                val delta = closes[start + k] / candidateBase - current[k]
+                distance += delta * delta
+            }
+            val forward = closes[end + horizon] / closes[end] - 1.0
+            if (forward.isFinite() && abs(forward) <= 3.0) pairs.add(kotlin.math.sqrt(distance / window) to forward)
+        }
+        end += step
+    }
+    val returns = pairs.sortedBy { it.first }.take(neighbours.coerceAtLeast(12)).map { it.second }.sorted()
+    if (returns.size < 24) return HistoricalOdds(0, pairs.size, null, null, null, null, window, horizon)
+    val up = returns.count { it > 0.0 }
+    return HistoricalOdds(returns.size, pairs.size, (up + 1.0) / (returns.size + 2.0),
+        historicalQuantile(returns, 0.50), historicalQuantile(returns, 0.10),
+        historicalQuantile(returns, 0.90), window, horizon)
+}
+
+private fun regressionOf(points: List<Pair<Int, Double>>): Pair<Double, Double>? {
+    if (points.size < 2) return null
+    val mx = points.map { it.first.toDouble() }.average()
+    val my = points.map { it.second }.average()
+    var numerator = 0.0
+    var denominator = 0.0
+    for ((x, y) in points) {
+        numerator += (x - mx) * (y - my)
+        denominator += (x - mx) * (x - mx)
+    }
+    if (denominator <= 0.0) return null
+    val slope = numerator / denominator
+    return slope to (my - slope * mx)
+}
+
+fun detectedChartPatterns(bars: List<Bar>): List<ChartPatternSignal> {
+    val c = bars.filter {
+        it.open.isFinite() && it.high.isFinite() && it.low.isFinite() && it.close.isFinite() &&
+            it.high >= it.low && it.high >= max(it.open, it.close) && it.low <= min(it.open, it.close)
+    }
+    if (c.size < 30) return emptyList()
+    val last = c.last()
+    val ranges = c.mapIndexed { i, bar ->
+        if (i == 0) bar.high - bar.low else max(bar.high - bar.low,
+            max(abs(bar.high - c[i - 1].close), abs(bar.low - c[i - 1].close)))
+    }
+    val atr = ranges.takeLast(14).average().coerceAtLeast(last.close * 0.0001)
+    val tolerance = max(atr * 0.65, last.close * 0.003)
+    val pivots = ArrayList<PatternPivot>()
+    for (i in 3 until c.size - 3) {
+        val w = c.subList(i - 3, i + 4)
+        if (w.maxOf { it.high } - w.minOf { it.low } < atr * 0.7) continue
+        if (w.all { it === c[i] || c[i].high >= it.high }) pivots.add(PatternPivot(i, c[i].high, true))
+        if (w.all { it === c[i] || c[i].low <= it.low }) pivots.add(PatternPivot(i, c[i].low, false))
+    }
+    val highs = pivots.filter { it.high }.takeLast(6)
+    val lows = pivots.filter { !it.high }.takeLast(6)
+    val out = ArrayList<ChartPatternSignal>()
+    fun add(name: String, direction: String, status: String, score: Int, detail: String,
+            trigger: Double? = null, invalidation: Double? = null, target: Double? = null) {
+        out.add(ChartPatternSignal(name, direction, status, score.coerceIn(35, 96), detail, trigger, invalidation, target))
+    }
+
+    if (highs.size >= 2) {
+        val a = highs[highs.lastIndex - 1]; val b = highs.last()
+        val neck = pivots.filter { !it.high && it.index in a.index..b.index }.minByOrNull { it.price }
+        if (b.index - a.index >= 6 && abs(a.price - b.price) <= max(tolerance * 1.8, last.close * 0.012) && neck != null) {
+            val top = max(a.price, b.price)
+            val confirmed = last.close < neck.price
+            add("Double Top", "Bearish", if (confirmed) "Confirmed breakdown" else "Developing",
+                if (confirmed) 88 else 76,
+                "Repeated swing highs cluster near " + price(a.price) + "; neckline " + price(neck.price) + ".",
+                neck.price, top, neck.price - (top - neck.price))
+        }
+    }
+    if (lows.size >= 2) {
+        val a = lows[lows.lastIndex - 1]; val b = lows.last()
+        val neck = pivots.filter { it.high && it.index in a.index..b.index }.maxByOrNull { it.price }
+        if (b.index - a.index >= 6 && abs(a.price - b.price) <= max(tolerance * 1.8, last.close * 0.012) && neck != null) {
+            val bottom = min(a.price, b.price)
+            val confirmed = last.close > neck.price
+            add("Double Bottom", "Bullish", if (confirmed) "Confirmed breakout" else "Developing",
+                if (confirmed) 88 else 76,
+                "Repeated swing lows cluster near " + price(a.price) + "; neckline " + price(neck.price) + ".",
+                neck.price, bottom, neck.price + (neck.price - bottom))
+        }
+    }
+    if (highs.size >= 3) {
+        val p = highs.takeLast(3); val left = p[0]; val head = p[1]; val right = p[2]
+        val neck = pivots.filter { !it.high && it.index in left.index..right.index }.takeLast(2)
+        if (head.price > max(left.price, right.price) + tolerance &&
+            abs(left.price - right.price) <= max(tolerance * 2.5, head.price * 0.025) &&
+            right.index - left.index >= 10 && neck.size == 2) {
+            val level = neck.map { it.price }.average()
+            val confirmed = last.close < level
+            add("Head and Shoulders", "Bearish", if (confirmed) "Confirmed breakdown" else "Developing",
+                if (confirmed) 91 else 80, "Three-peak structure; neckline near " + price(level) + ".",
+                level, head.price, level - (head.price - level))
+        }
+    }
+    if (lows.size >= 3) {
+        val p = lows.takeLast(3); val left = p[0]; val head = p[1]; val right = p[2]
+        val neck = pivots.filter { it.high && it.index in left.index..right.index }.takeLast(2)
+        if (head.price < min(left.price, right.price) - tolerance &&
+            abs(left.price - right.price) <= max(tolerance * 2.5, left.price * 0.025) &&
+            right.index - left.index >= 10 && neck.size == 2) {
+            val level = neck.map { it.price }.average()
+            val confirmed = last.close > level
+            add("Inverse Head and Shoulders", "Bullish", if (confirmed) "Confirmed breakout" else "Developing",
+                if (confirmed) 91 else 80, "Three-trough structure with a deeper central low; neckline " + price(level) + ".",
+                level, head.price, level + (level - head.price))
+        }
+    }
+    if (highs.size >= 3 && lows.size >= 3) {
+        val hf = regressionOf(highs.takeLast(4).map { it.index to it.price })
+        val lf = regressionOf(lows.takeLast(4).map { it.index to it.price })
+        if (hf != null && lf != null) {
+            val hNow = hf.second + hf.first * (c.size - 1)
+            val lNow = lf.second + lf.first * (c.size - 1)
+            val hStart = hf.second + hf.first * max(0, c.size - 30)
+            val lStart = lf.second + lf.first * max(0, c.size - 30)
+            val narrowing = (hNow - lNow) < (hStart - lStart) * 0.88
+            val flatHigh = abs(hf.first) < atr / 30.0
+            val flatLow = abs(lf.first) < atr / 30.0
+            when {
+                narrowing && hf.first < 0.0 && lf.first > 0.0 ->
+                    add("Symmetrical Triangle", "Neutral", "Developing", 84, "Lower highs and higher lows converge.", (hNow + lNow) / 2.0, lNow)
+                narrowing && hf.first < 0.0 && lf.first < 0.0 ->
+                    add("Falling Wedge", "Bullish", "Developing", 80, "Both boundaries slope down and converge.", hNow, lNow)
+                narrowing && hf.first > 0.0 && lf.first > 0.0 ->
+                    add("Rising Wedge", "Bearish", "Developing", 80, "Both boundaries slope up and converge.", lNow, hNow)
+                flatHigh && lf.first > atr / 35.0 ->
+                    add("Ascending Triangle", "Bullish", "Developing", 80, "Flat resistance with rising swing lows.", hNow, lNow, hNow + (hNow - lNow))
+                hf.first < -atr / 35.0 && flatLow ->
+                    add("Descending Triangle", "Bearish", "Developing", 80, "Falling resistance with flat support.", lNow, hNow, lNow - (hNow - lNow))
+            }
+        }
+    }
+
+    val previous = c[c.lastIndex - 1]
+    val body = abs(last.close - last.open).coerceAtLeast(1e-9)
+    val span = (last.high - last.low).coerceAtLeast(1e-9)
+    val upper = last.high - max(last.open, last.close)
+    val lower = min(last.open, last.close) - last.low
+    if (body / span <= 0.10) add("Doji", "Neutral", "Completed candle signal", 68, "Open and close are nearly equal relative to the candle range.")
+    val prior = c.dropLast(1).takeLast(10).map { it.close }
+    val priorTrend = if (prior.size >= 6 && prior.last() > prior.first() * 1.015) "Uptrend"
+        else if (prior.size >= 6 && prior.last() < prior.first() * 0.985) "Downtrend" else "Sideways"
+    if (lower >= body * 2.2 && upper <= body * 0.65) {
+        if (priorTrend == "Downtrend") add("Hammer", "Bullish", "Completed candle signal", 76, "Long lower shadow after a measurable decline.")
+        if (priorTrend == "Uptrend") add("Hanging Man", "Bearish", "Completed candle signal", 74, "Long lower shadow after a measurable advance.")
+    }
+    if (upper >= body * 2.2 && lower <= body * 0.65) {
+        if (priorTrend == "Downtrend") add("Inverted Hammer", "Bullish", "Completed candle signal", 74, "Long upper shadow after a measurable decline.")
+        if (priorTrend == "Uptrend") add("Shooting Star", "Bearish", "Completed candle signal", 76, "Long upper shadow after a measurable advance.")
+    }
+    if (previous.close < previous.open && last.close > last.open &&
+        last.open <= previous.close && last.close >= previous.open)
+        add("Bullish Engulfing", "Bullish", "Completed candle signal", 82, "Bullish body engulfs the prior bearish body.")
+    if (previous.close > previous.open && last.close < last.open &&
+        last.open >= previous.close && last.close <= previous.open)
+        add("Bearish Engulfing", "Bearish", "Completed candle signal", 82, "Bearish body engulfs the prior bullish body.")
+    return out.distinctBy { it.name }.sortedByDescending { it.geometryScore }
+}
+
+fun historicalPatternOdds(bars: List<Bar>, patternName: String, horizonBars: Int = 5): HistoricalOdds {
+    val horizon = horizonBars.coerceAtLeast(1)
+    if (bars.size < 60 + horizon + 10) return HistoricalOdds(0, 0, null, null, null, null, 60, horizon)
+    val returns = ArrayList<Double>()
+    val step = max(1, horizon / 2)
+    var end = 59
+    while (end + horizon < bars.size) {
+        if (detectedChartPatterns(bars.subList(end - 59, end + 1)).any { it.name == patternName }) {
+            val entry = bars[end].close
+            val exit = bars[end + horizon].close
+            if (entry > 0.0) returns.add(exit / entry - 1.0)
+        }
+        end += step
+    }
+    val sorted = returns.sorted()
+    if (sorted.size < 5) return HistoricalOdds(0, returns.size, null, null, null, null, 60, horizon)
+    val up = sorted.count { it > 0.0 }
+    return HistoricalOdds(sorted.size, returns.size, (up + 1.0) / (sorted.size + 2.0),
+        historicalQuantile(sorted, 0.50), historicalQuantile(sorted, 0.10),
+        historicalQuantile(sorted, 0.90), 60, horizon)
+}
+
 fun aiToolsScreen(initialSymbol: String = ""): HTMLElement {
     val root = el("div", "screen")
     root.appendChild(pageHead(
@@ -738,6 +965,8 @@ fun aiToolsScreen(initialSymbol: String = ""): HTMLElement {
     var tool = "detective"
     var buildTrendTool: (List<Bar>, Analysis) -> Unit = { _, _ -> }
     var buildDetective: (List<Bar>, Analysis) -> Unit = { _, _ -> }
+    var buildPrediction: (List<Bar>, Analysis) -> Unit = { _, _ -> }
+    var buildPatterns: (List<Bar>, Analysis) -> Unit = { _, _ -> }
 
     fun paint() {
         body.innerHTML = ""
@@ -754,7 +983,12 @@ fun aiToolsScreen(initialSymbol: String = ""): HTMLElement {
                 paint()
             }
         })
-        row.appendChild(segmented(listOf("detective" to "Stock detective", "trend" to "Trendlines"), tool) {
+        row.appendChild(segmented(listOf(
+            "detective" to "Stock detective",
+            "trend" to "Trendlines",
+            "prediction" to "Predictions",
+            "patterns" to "Chart patterns"
+        ), tool) {
             tool = it
             paint()
         })
@@ -779,7 +1013,12 @@ fun aiToolsScreen(initialSymbol: String = ""): HTMLElement {
                 return@loadHistory
             }
             val analysis = analyzeBars(bars)
-            if (tool == "trend") buildTrendTool(bars, analysis) else buildDetective(bars, analysis)
+            when (tool) {
+                "trend" -> buildTrendTool(bars, analysis)
+                "prediction" -> buildPrediction(bars, analysis)
+                "patterns" -> buildPatterns(bars, analysis)
+                else -> buildDetective(bars, analysis)
+            }
         }, onError = { message ->
             loading.remove()
             body.appendChild(errorState(message) { paint() })
@@ -789,13 +1028,24 @@ fun aiToolsScreen(initialSymbol: String = ""): HTMLElement {
     buildTrendTool = { bars, analysis ->
         val panel = card()
         panel.appendChild(cardHead("Trendline detection", symbol + " · " + bars.size + " daily candles"))
-        panel.appendChild(candleChart(bars, 340))
+        val sample = bars.takeLast(60)
+        val closeValues = sample.map { it.close }
+        val fit = regressionOf(closeValues.mapIndexed { index, value -> index to value })
+        val trendValues = if (fit == null) emptyList() else closeValues.indices.map { fit.second + fit.first * it }
+        val chartSeries = ArrayList<Pair<String, List<Double>>>()
+        chartSeries.add("Daily close" to closeValues)
+        if (trendValues.isNotEmpty()) chartSeries.add("Regression trendline" to trendValues)
+        if (analysis.support != null) chartSeries.add("Projected support" to List(closeValues.size) { analysis.support })
+        if (analysis.resistance != null) chartSeries.add("Projected resistance" to List(closeValues.size) { analysis.resistance })
+        if (chartSeries.size > 1) panel.appendChild(multiLineChart(chartSeries, 260, analysis.last ?: closeValues.last()))
+        else panel.appendChild(candleChart(bars, 340))
         val grid = el("div", "kv-grid")
         grid.appendChild(pair("Projected resistance", price(analysis.resistance)))
         grid.appendChild(pair("Projected support", price(analysis.support)))
         grid.appendChild(pair("Last close", price(analysis.last)))
         grid.appendChild(pair("Structure", analysis.pattern))
         grid.appendChild(pair("Trend", analysis.trend))
+        grid.appendChild(pair("Regression slope / session", fit?.first?.let { price(it) } ?: "Unavailable"))
         grid.appendChild(pair("Volume confirmation", analysis.volumeRatio?.let { fixed(it, 2) + "× 20-day average" } ?: "Unavailable"))
         panel.appendChild(grid)
         val note = el("p", "muted small", "Trendlines are fitted to the most recent confirmed swing highs and lows. A projection is a reference level, not a breakout signal on its own.")
@@ -864,6 +1114,90 @@ fun aiToolsScreen(initialSymbol: String = ""): HTMLElement {
         actions.appendChild(actionButton("Open X-Ray", "secondary", "xray") { openSymbol(symbol) })
         actions.appendChild(actionButton("Add alert", "ghost", "alerts") { openAlertDialog(symbol) })
         panel.appendChild(actions)
+        body.appendChild(panel)
+    }
+
+    buildPrediction = { bars, analysis ->
+        val panel = card("detective")
+        val odds = historicalAnalogueOdds(bars, 5, 40)
+        panel.appendChild(cardHead("Quantix-style historical prediction", symbol + " · next 5 daily sessions"))
+        val sample = bars.takeLast(60)
+        val closes = sample.map { it.close }
+        val fit = regressionOf(closes.mapIndexed { index, value -> index to value })
+        val trendValues = if (fit == null) emptyList() else closes.indices.map { fit.second + fit.first * it }
+        val chartSeries = ArrayList<Pair<String, List<Double>>>()
+        chartSeries.add("Daily close" to closes)
+        if (trendValues.isNotEmpty()) chartSeries.add("Regression trendline" to trendValues)
+        if (analysis.support != null) chartSeries.add("Support" to List(closes.size) { analysis.support })
+        if (analysis.resistance != null) chartSeries.add("Resistance" to List(closes.size) { analysis.resistance })
+        if (chartSeries.size > 1) panel.appendChild(multiLineChart(chartSeries, 250, analysis.last ?: closes.last()))
+        val evidence = el("div", "evidence-grid")
+        evidence.appendChild(evidenceCard("Trend", analysis.trend, listOf(analysis.pattern)))
+        evidence.appendChild(evidenceCard("Latest close", price(analysis.last), listOf("Verified daily OHLC candles")))
+        evidence.appendChild(evidenceCard("Trendline slope", fit?.first?.let { price(it) + " per session" } ?: "Unavailable", listOf("Linear regression over latest " + closes.size + " sessions")))
+        evidence.appendChild(evidenceCard("Support / resistance", price(analysis.support) + " / " + price(analysis.resistance), listOf("Projected from confirmed swing lows and highs")))
+        panel.appendChild(evidence)
+        val probability = card("tool-card")
+        probability.appendChild(cardHead("Historical direction probability", "Nearest 40 similar 20-session price windows"))
+        if (odds.bullishProbability == null) {
+            probability.appendChild(emptyState("Insufficient historical analogues",
+                "Only " + odds.candidates + " candidate windows were available. Probabilities are withheld until at least 24 nearest historical outcomes exist."))
+        } else {
+            val grid = el("div", "stat-grid")
+            grid.appendChild(statTile("BULLISH FREQUENCY", percent(odds.bullishProbability * 100.0), odds.samples.toString() + " nearest analogues", "up"))
+            grid.appendChild(statTile("BEARISH FREQUENCY", percent((1.0 - odds.bullishProbability) * 100.0), "Complement of bullish frequency", "down"))
+            grid.appendChild(statTile("MEDIAN MOVE", percent((odds.medianReturn ?: 0.0) * 100.0), "Observed over next 5 sessions"))
+            grid.appendChild(statTile("10–90% HISTORICAL RANGE",
+                percent((odds.q10 ?: 0.0) * 100.0) + " to " + percent((odds.q90 ?: 0.0) * 100.0), "Historical analogue outcomes"))
+            probability.appendChild(grid)
+            probability.appendChild(el("p", "muted small",
+                "Smoothed historical frequencies from comparable past windows, not model confidence or guaranteed future odds. Sample size: " + odds.samples + "."))
+        }
+        panel.appendChild(probability)
+        panel.appendChild(noteLine("The model uses completed daily candles only. It does not fabricate future prices and withholds probabilities when fewer than 24 comparable outcomes are available.", "neutral"))
+        body.appendChild(panel)
+    }
+
+    buildPatterns = { bars, analysis ->
+        val panel = card("detective")
+        val patterns = detectedChartPatterns(bars)
+        panel.appendChild(cardHead("Automatic chart-pattern detection", symbol + " · " + bars.size + " verified daily candles"))
+        val sample = bars.takeLast(60)
+        val closes = sample.map { it.close }
+        val fit = regressionOf(closes.mapIndexed { index, value -> index to value })
+        val trendValues = if (fit == null) emptyList() else closes.indices.map { fit.second + fit.first * it }
+        val chartSeries = ArrayList<Pair<String, List<Double>>>()
+        chartSeries.add("Daily close" to closes)
+        if (trendValues.isNotEmpty()) chartSeries.add("Regression trendline" to trendValues)
+        if (analysis.support != null) chartSeries.add("Support" to List(closes.size) { analysis.support })
+        if (analysis.resistance != null) chartSeries.add("Resistance" to List(closes.size) { analysis.resistance })
+        if (chartSeries.size > 1) panel.appendChild(multiLineChart(chartSeries, 250, analysis.last ?: closes.last()))
+        if (patterns.isEmpty()) {
+            panel.appendChild(emptyState("No recognised pattern at this time", "The latest confirmed pivots and candle shapes did not match the supported rules. This is a valid result."))
+        } else {
+            for (pattern in patterns.take(8)) {
+                val history = historicalPatternOdds(bars, pattern.name, 5)
+                val item = card("evidence")
+                item.appendChild(el("h3", "", pattern.name))
+                item.appendChild(badge(pattern.direction.uppercase(), if (pattern.direction == "Bullish") "up" else if (pattern.direction == "Bearish") "down" else "neutral"))
+                item.appendChild(badge(pattern.status, "neutral"))
+                item.appendChild(el("p", "muted", pattern.explanation))
+                val values = el("div", "kv-grid")
+                values.appendChild(pair("Geometry score", pattern.geometryScore.toString() + " / 100"))
+                values.appendChild(pair("Trigger", price(pattern.trigger)))
+                values.appendChild(pair("Invalidation", price(pattern.invalidation)))
+                values.appendChild(pair("Measured target", price(pattern.measuredTarget)))
+                values.appendChild(pair("Historical bullish frequency",
+                    history.bullishProbability?.let { percent(it * 100.0) } ?: "Insufficient matches"))
+                values.appendChild(pair("Historical pattern samples",
+                    if (history.bullishProbability == null) history.candidates.toString() + " candidates; need 5 matches" else history.samples.toString()))
+                values.appendChild(pair("Median forward move",
+                    history.medianReturn?.let { percent(it * 100.0) } ?: "—"))
+                item.appendChild(values)
+                panel.appendChild(item)
+            }
+        }
+        panel.appendChild(noteLine("Geometry scores are not probabilities. Historical frequencies are shown separately only when at least five prior examples exist. Triggers, invalidation levels and measured targets are conditional reference levels, not guarantees.", "neutral"))
         body.appendChild(panel)
     }
 
