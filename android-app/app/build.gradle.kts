@@ -15,6 +15,15 @@ android {
         versionName = "1.1"
     }
 
+    // Keep javac and kotlinc on the same bytecode target for release and debug.
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+    kotlinOptions {
+        jvmTarget = "17"
+    }
+
     signingConfigs {
         create("release") {
             val storePath = System.getenv("ANDROID_KEYSTORE_PATH")
