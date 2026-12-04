@@ -1154,7 +1154,7 @@ fun aiToolsScreen(initialSymbol: String = ""): HTMLElement {
                 "Smoothed historical frequencies from comparable past windows, not model confidence or guaranteed future odds. Sample size: " + odds.samples + "."))
         }
         panel.appendChild(probability)
-        panel.appendChild(noteLine("The model uses completed daily candles only. It does not fabricate future prices and withholds probabilities when fewer than 24 comparable outcomes are available.", "neutral"))
+        panel.appendChild(el("p", "muted small", "The model uses completed daily candles only. It does not fabricate future prices and withholds probabilities when fewer than 24 comparable outcomes are available."))
         body.appendChild(panel)
     }
 
