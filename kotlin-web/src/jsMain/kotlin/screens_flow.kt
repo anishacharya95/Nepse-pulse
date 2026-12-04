@@ -1197,7 +1197,7 @@ fun aiToolsScreen(initialSymbol: String = ""): HTMLElement {
                 panel.appendChild(item)
             }
         }
-        panel.appendChild(noteLine("Geometry scores are not probabilities. Historical frequencies are shown separately only when at least five prior examples exist. Triggers, invalidation levels and measured targets are conditional reference levels, not guarantees.", "neutral"))
+        panel.appendChild(el("p", "muted small", "Geometry scores are not probabilities. Historical frequencies are shown separately only when at least five prior examples exist. Triggers, invalidation levels and measured targets are conditional reference levels, not guarantees."))
         body.appendChild(panel)
     }
 
