@@ -408,14 +408,33 @@ fun marketBreadth(payload: dynamic): Triple<Int?, Int?, Int?> {
     return if (up + down + flat > 0) Triple(up, down, flat) else Triple(null, null, null)
 }
 
+private fun restoreLastMarketSnapshot(message: String): Boolean {
+    val saved = Store.getJson("last-complete-market") ?: return false
+    val rows = rowsOf(saved.live)
+    if (rows.isEmpty()) return false
+    Ctx.market = saved
+    Ctx.marketAt = nowMs()
+    Ctx.quotes = rows.map { row ->
+        val base = quoteOf(row)
+        val sector = sectorFor(row)
+        if (sector.isBlank()) base else base.copy(sector = sector)
+    }.filter { it.symbol != "—" }.distinctBy { it.symbol.uppercase() }
+    Ctx.online = false
+    Ctx.lastMarketError = message
+    return Ctx.quotes.isNotEmpty()
+}
+
 fun loadMarket(force: Boolean = false, onDone: (Boolean, String?) -> Unit) {
     val path = if (force) "/api/market?force=true" else "/api/market"
     Http.get(path, ttlMs = 25_000.0, force = force, timeoutMs = 55_000, onData = { payload ->
         if (payload == null || payload == undefined || payload.ok == false) {
             val message = text(pick(payload, "error", "message")) ?: "Market service returned no data"
-            Ctx.online = false
-            Ctx.lastMarketError = message
-            onDone(false, message)
+            val restored = restoreLastMarketSnapshot(message)
+            if (restored) onDone(true, message) else {
+                Ctx.online = false
+                Ctx.lastMarketError = message
+                onDone(false, message)
+            }
         } else {
             val liveRows = rowsOf(payload.live)
             val saved = Store.getJson("last-complete-market")
@@ -445,9 +464,12 @@ fun loadMarket(force: Boolean = false, onDone: (Boolean, String?) -> Unit) {
             onDone(true, null)
         }
     }, onError = { message ->
-        Ctx.online = false
-        Ctx.lastMarketError = message
-        onDone(false, message)
+        val restored = restoreLastMarketSnapshot(message)
+        if (restored) onDone(true, message) else {
+            Ctx.online = false
+            Ctx.lastMarketError = message
+            onDone(false, message)
+        }
     })
 }
 
