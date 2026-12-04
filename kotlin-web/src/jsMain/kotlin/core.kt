@@ -337,30 +337,69 @@ private fun parseMarketQuotes(rows: List<dynamic>): List<Quote> {
 }
 
 fun quoteOf(row: dynamic): Quote {
-    val symbol = text(pick(row, "symbol", "stockSymbol", "ticker", "securitySymbol", "code", "scrip"))?.uppercase() ?: "—"
+    val symbol = text(pick(row, "symbol", "stockSymbol", "ticker", "securitySymbol", "symbolCode", "companySymbol", "code", "scrip"))?.uppercase() ?: "—"
     val name = text(pick(row, "companyName", "securityName", "company", "name", "description")) ?: symbol
-    val ltp = num(pick(row, "lastTradedPrice", "ltp", "closingPrice", "closePrice", "lastPrice", "price", "close"))
-    val prev = num(pick(row, "previousClose", "previousDayClosePrice", "previousClosingPrice", "previousDayClosingPrice", "prevClose", "prev", "previousDayClose", "cp"))
-    // Price-derived movement is authoritative when both prices are present.
-    // Provider change fields can be stale, inverted or calculated against a
-    // different reference close; use them only when the price pair is absent.
+
+    // NEPSE SDK versions expose the same fields under slightly different names.
+    // Normalize those aliases here so every screen uses one verified quote model.
+    val ltp = num(pick(row,
+        "lastTradedPrice", "ltp", "lastPrice", "currentPrice", "closingPrice",
+        "closePrice", "close", "price"
+    ))
+    val prev = num(pick(row,
+        "previousClose", "previousClosePrice", "previousDayClosePrice",
+        "previousClosingPrice", "previousClosing", "previousDayClosingPrice",
+        "previousDayClose", "previousPrice", "previousLtp", "prevClose",
+        "prevClosePrice", "prevClosingPrice", "prev", "cp", "basePrice"
+    ))
+    val sourceChange = num(pick(row,
+        "pointChange", "change", "changeValue", "difference", "priceChange",
+        "changeAmount", "netChange", "absoluteChange", "changeInPrice"
+    ))
+    val sourcePct = num(pick(row,
+        "percentageChange", "percentChange", "perChange", "changePercent",
+        "pChange", "percentage", "percent", "changePercentage",
+        "priceChangePercent", "priceChangePercentage"
+    ))
+
+    // Price-derived movement wins over provider change fields whenever a
+    // last price and previous close are both available.
     val derivedChange = if (ltp != null && prev != null && ltp > 0.0 && prev > 0.0) ltp - prev else null
-    val change = derivedChange ?: num(pick(row, "pointChange", "change", "changeValue", "difference"))
-    val pct = if (derivedChange != null && prev != null) derivedChange / prev * 100.0
-        else num(pick(row, "percentageChange", "percentChange", "perChange", "changePercent", "pChange"))
+    val change = derivedChange ?: sourceChange ?: if (sourcePct != null && prev != null && prev > 0.0) {
+        sourcePct * prev / 100.0
+    } else null
+    val derivedPct = if (derivedChange != null && prev != null && prev > 0.0) derivedChange / prev * 100.0 else null
+    val pct = derivedPct ?: when {
+        sourcePct != null && change != null && sourcePct * change < 0.0 -> abs(sourcePct) * if (change < 0.0) -1.0 else 1.0
+        sourcePct != null -> sourcePct
+        change != null && prev != null && prev > 0.0 -> change / prev * 100.0
+        else -> null
+    }
+
     return Quote(
         symbol = symbol,
         name = name,
         ltp = ltp,
         change = change,
         pct = pct,
-        open = num(pick(row, "openPrice", "open")),
-        high = num(pick(row, "highPrice", "high")),
-        low = num(pick(row, "lowPrice", "low")),
+        open = num(pick(row, "openPrice", "open", "openingPrice")),
+        high = num(pick(row, "highPrice", "high", "dayHigh")),
+        low = num(pick(row, "lowPrice", "low", "dayLow")),
         prev = prev,
-        volume = num(pick(row, "totalTradeQuantity", "volume", "tradedShares", "quantity", "lastTradedVolume")),
-        turnover = num(pick(row, "totalTradeValue", "turnover", "amount", "totalTradedAmount")),
-        trades = num(pick(row, "totalTrades", "totalTransactions", "numberOfTrades", "trades", "noOfTransactions", "transactionCount")),
+        volume = num(pick(row,
+            "totalTradeQuantity", "totalTradedQuantity", "totalTradeVolume",
+            "totalTradedVolume", "tradedShares", "tradedQuantity", "volume",
+            "quantity", "lastTradedVolume", "totalQuantity", "totalQty",
+            "tradeQuantity", "totalTradeQty", "turnoverQuantity", "totalVolume"
+        )),
+        turnover = num(pick(row,
+            "totalTradeValue", "totalTradedValue", "totalTurnover", "turnover",
+            "amount", "totalTradedAmount", "tradeAmount"
+        )),
+        trades = num(pick(row,
+            "totalTrades", "totalTransactions", "numberOfTrades", "trades",
+            "noOfTransactions", "transactionCount"
+        )),
         sector = text(pick(row, "sector", "sectorName", "indexName")) ?: ""
     )
 }
