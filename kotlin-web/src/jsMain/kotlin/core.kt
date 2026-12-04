@@ -305,10 +305,11 @@ data class Quote(
     val prev: Double?,
     val volume: Double?,
     val turnover: Double?,
+    val transactions: Double? = null,
     val sector: String = ""
 ) {
-    val isUp: Boolean get() = (pct ?: change ?: 0.0) > 0
-    val isDown: Boolean get() = (pct ?: change ?: 0.0) < 0
+    val isUp: Boolean get() = (change ?: pct ?: 0.0) > 0
+    val isDown: Boolean get() = (change ?: pct ?: 0.0) < 0
 }
 
 data class Bar(
@@ -323,12 +324,15 @@ data class Bar(
 fun quoteOf(row: dynamic): Quote {
     val symbol = text(pick(row, "symbol", "stockSymbol", "ticker", "securitySymbol", "code", "scrip"))?.uppercase() ?: "—"
     val name = text(pick(row, "companyName", "securityName", "company", "name", "description")) ?: symbol
-    val ltp = num(pick(row, "lastTradedPrice", "ltp", "closingPrice", "closePrice", "lastPrice", "price", "close"))
-    val prev = num(pick(row, "previousClose", "previousDayClosePrice", "prevClose", "prev", "previousDayClose", "cp"))
-    val change = num(pick(row, "pointChange", "change", "changeValue", "difference"))
-        ?: if (ltp != null && prev != null) ltp - prev else null
-    val pct = num(pick(row, "percentageChange", "percentChange", "perChange", "changePercent", "pChange"))
-        ?: if (ltp != null && prev != null && prev != 0.0) (ltp - prev) / prev * 100.0 else null
+    val ltp = num(pick(row, "lastTradedPrice", "ltp", "closingPrice", "closePrice", "lastPrice", "price", "close", "currentPrice"))
+    val prev = num(pick(row, "previousClose", "previousDayClosePrice", "prevClose", "prev", "previousDayClose", "previousClosingPrice", "cp"))
+    // Prefer arithmetic from the actual traded/closing price pair. Provider
+    // change fields can be stale or have the wrong sign in some feeds.
+    val change = if (ltp != null && prev != null && ltp > 0.0 && prev > 0.0) ltp - prev
+        else num(pick(row, "pointChange", "change", "changeValue", "difference"))
+    val pct = if (ltp != null && prev != null && ltp > 0.0 && prev > 0.0)
+        (ltp - prev) / prev * 100.0
+        else num(pick(row, "percentageChange", "percentChange", "perChange", "changePercent", "pChange"))
     return Quote(
         symbol = symbol,
         name = name,
@@ -341,6 +345,7 @@ fun quoteOf(row: dynamic): Quote {
         prev = prev,
         volume = num(pick(row, "totalTradeQuantity", "volume", "tradedShares", "quantity", "lastTradedVolume")),
         turnover = num(pick(row, "totalTradeValue", "turnover", "amount", "totalTradedAmount")),
+        transactions = num(pick(row, "totalTrades", "totalTransactions", "transactions", "tradeCount", "numberOfTrades", "noOfTransactions")),
         sector = text(pick(row, "sector", "sectorName", "indexName")) ?: ""
     )
 }
@@ -380,21 +385,19 @@ fun summaryDouble(payload: dynamic, vararg labels: String): Double? {
 }
 
 fun marketBreadth(payload: dynamic): Triple<Int, Int, Int> {
-    val breadth = payload?.breadth
-    val advancing = num(pick(breadth, "advancing", "advances", "advance"))?.toInt()
-    val declining = num(pick(breadth, "declining", "declines", "decline"))?.toInt()
-    val unchanged = num(pick(breadth, "unchanged", "neutral"))?.toInt()
-    if (advancing != null && declining != null) {
-        return Triple(advancing, declining, unchanged ?: 0)
-    }
+    // Recalculate from unique securities with a valid current and previous
+    // close. This avoids mixing stale provider breadth aggregates with live
+    // quote rows and prevents duplicate symbols being counted twice.
+    val seen = HashSet<String>()
     var up = 0
     var down = 0
     var flat = 0
     for (quote in Ctx.quotes) {
-        val pct = quote.pct ?: continue
+        if (quote.symbol.isBlank() || quote.symbol == "—" || !seen.add(quote.symbol.uppercase())) continue
+        val move = quote.change ?: continue
         when {
-            pct > 0 -> up++
-            pct < 0 -> down++
+            move > 0.0000001 -> up++
+            move < -0.0000001 -> down++
             else -> flat++
         }
     }
@@ -412,11 +415,26 @@ fun loadMarket(force: Boolean = false, onDone: (Boolean, String?) -> Unit) {
         } else {
             Ctx.market = payload
             Ctx.marketAt = nowMs()
-            Ctx.quotes = rowsOf(payload.live).map { row ->
+            val liveRows = rowsOf(payload.live)
+            val storage = window.asDynamic().localStorage
+            val snapshotKey = "nepse-pulse-last-session-quotes-v1"
+            val marketIsOpen = payload.marketOpen == true
+            if (liveRows.isNotEmpty() && marketIsOpen) {
+                try {
+                    storage.setItem(snapshotKey, js("JSON.stringify(liveRows)") as String)
+                } catch (_: Throwable) { }
+            }
+            val sourceRows = if (liveRows.isNotEmpty()) liveRows else {
+                try {
+                    val cached = storage.getItem(snapshotKey)
+                    if (cached != null && cached != undefined) rowsOf(js("JSON.parse(cached)")) else emptyList()
+                } catch (_: Throwable) { emptyList() }
+            }
+            Ctx.quotes = sourceRows.map { row ->
                 val base = quoteOf(row)
                 val sector = sectorFor(row)
                 if (sector.isBlank()) base else base.copy(sector = sector)
-            }
+            }.distinctBy { it.symbol.uppercase() }
             Ctx.online = true
             Ctx.lastMarketError = null
             onDone(true, null)
