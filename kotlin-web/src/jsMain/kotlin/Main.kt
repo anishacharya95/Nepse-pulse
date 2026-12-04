@@ -76,6 +76,21 @@ private fun pick(obj: dynamic, vararg keys: String): dynamic {
     return null
 }
 
+private data class VerifiedMove(val amount: Double?, val percent: Double?)
+
+private fun verifiedMove(row: dynamic): VerifiedMove {
+    val ltp = number(pick(row, "ltp", "lastTradedPrice", "lastPrice", "currentPrice", "price", "closePrice", "close"))
+    val previous = number(pick(row, "previousClose", "previousDayClosePrice", "previousClosingPrice", "prevClose", "prev", "previousPrice", "previousDayClose", "previousDayClosingPrice"))
+    if (ltp != null && previous != null && ltp > 0.0 && previous > 0.0) {
+        val delta = ltp - previous
+        return VerifiedMove(delta, delta / previous * 100.0)
+    }
+    return VerifiedMove(
+        number(pick(row, "change", "pointChange", "changeValue", "priceChange", "difference")),
+        number(pick(row, "percentChange", "percentageChange", "changePercent", "perChange", "pChange"))
+    )
+}
+
 private fun breadth(rows: List<dynamic>): Triple<Int?, Int?, Int?> {
     val seen = mutableSetOf<String>()
     var advancing = 0
@@ -85,12 +100,10 @@ private fun breadth(rows: List<dynamic>): Triple<Int?, Int?, Int?> {
         val symbol = pick(row, "symbol", "stockSymbol", "securitySymbol", "ticker", "scrip", "code", "security_code")
             ?.toString()?.trim()?.uppercase() ?: continue
         if (symbol.isBlank() || !seen.add(symbol)) continue
-        val close = number(pick(row, "ltp", "closePrice", "closingPrice", "lastTradedPrice", "lastPrice", "close", "price", "currentPrice"))
-        val previous = number(pick(row, "prev", "previousDayClosePrice", "previousClose", "previousClosingPrice", "prevClose", "previousPrice", "previousDayClose", "previousDayClosingPrice"))
-        if (close == null || previous == null || close <= 0.0 || previous <= 0.0) continue
+        val move = verifiedMove(row).amount ?: continue
         when {
-            close > previous -> advancing++
-            close < previous -> declining++
+            move > 0.0000001 -> advancing++
+            move < -0.0000001 -> declining++
             else -> unchanged++
         }
     }
@@ -154,8 +167,9 @@ private fun render(root: HTMLElement, payload: dynamic, search: String = "", sel
     val indexRows = rowsOf(data.index)
     val index = if (indexRows.isNotEmpty()) indexRows.first() else data.index
     val indexValue = number(pick(index, "currentValue", "latest", "current", "value", "indexValue", "close"))
-    val indexChange = number(pick(index, "change", "pointChange", "changeValue", "difference"))
-    val indexPct = number(pick(index, "perChange", "percentChange", "percentageChange", "changePercent", "pChange"))
+    val indexMove = verifiedMove(index)
+    val indexChange = indexMove.amount
+    val indexPct = indexMove.percent
     val summary = data.summary
     val marketOpen = data.marketOpen
     val marketLabel = when {
@@ -438,8 +452,10 @@ private fun render(root: HTMLElement, payload: dynamic, search: String = "", sel
     }
     metric("MARKET MOVERS", live.size.toString(), "Live symbols received")
     val breadthCounts = breadth(live)
-    metric("ADVANCING", breadthCounts.first?.toString() ?: "—", if (breadthCounts.first != null) "Verified from session prices" else "No verified price pairs", "positive")
-    metric("DECLINING", breadthCounts.second?.toString() ?: "—", if (breadthCounts.second != null) "Verified from session prices" else "No verified price pairs", "negative")
+    val verifiedTotal = (breadthCounts.first ?: 0) + (breadthCounts.second ?: 0) + (breadthCounts.third ?: 0)
+    metric("ADVANCING", breadthCounts.first?.toString() ?: "—", if (verifiedTotal > 0) "Verified session securities" else "No verified price pairs", "positive")
+    metric("DECLINING", breadthCounts.second?.toString() ?: "—", if (verifiedTotal > 0) "Verified session securities" else "No verified price pairs", "negative")
+    metric("UNCHANGED", breadthCounts.third?.toString() ?: "—", if (verifiedTotal > 0) "$verifiedTotal verified securities" else "No verified price pairs")
     val turnover = number(pick(summary, "totalTurnover", "turnover", "totalAmount"))
         ?: summaryValue(summary, "turnover", "total traded amount")
     metric("TURNOVER", turnover?.let { "Rs. " + fmt(it) } ?: "—", "Provider-reported session value")
@@ -457,7 +473,8 @@ private fun render(root: HTMLElement, payload: dynamic, search: String = "", sel
                 val symbol = pick(item, "symbol", "stockSymbol", "securitySymbol", "ticker", "code")?.toString() ?: "—"
                 val company = pick(item, "company", "companyName", "name", "securityName")?.toString() ?: ""
                 val last = number(pick(item, "ltp", "lastTradedPrice", "close", "price", "currentPrice"))
-                val changePercent = number(pick(item, "percentChange", "percentageChange", "changePercent", "perChange", "pChange"))
+                val rawPercent = verifiedMove(item).percent
+                val changePercent = if (positive) rawPercent?.let { kotlin.math.abs(it) } else rawPercent?.let { -kotlin.math.abs(it) }
                 val line = el("div", "mover-line")
                 val left = el("div", "mover-name")
                 left.appendChild(el("strong", "", symbol))
@@ -475,6 +492,44 @@ private fun render(root: HTMLElement, payload: dynamic, search: String = "", sel
     moverPanel("Stocks gaining today", rowsOf(data.gainers), true)
     moverPanel("Stocks declining today", rowsOf(data.losers), false)
     shell.appendChild(movers)
+
+    // Rankings stay visible after close and use the last available session snapshot.
+    fun rankingRows(vararg keys: String): List<dynamic> {
+        for (key in keys) {
+            val rows = rowsOf(data[key])
+            if (rows.isNotEmpty()) return rows
+        }
+        return emptyList()
+    }
+    fun activityPanel(title: String, subtitle: String, rows: List<dynamic>, keys: Array<String>) {
+        val panel = el("article", "mover-panel")
+        panel.appendChild(el("div", "eyebrow", title.uppercase()))
+        panel.appendChild(el("p", "metric-detail", subtitle))
+        if (rows.isEmpty()) panel.appendChild(el("div", "mover-empty", "Not reported in the latest provider snapshot."))
+        else rows.take(5).forEach { item ->
+            val symbol = pick(item, "symbol", "stockSymbol", "securitySymbol", "ticker", "code")?.toString() ?: "—"
+            val company = pick(item, "company", "companyName", "name", "securityName")?.toString() ?: ""
+            val metricValue = number(pick(item, *keys))
+            val line = el("div", "mover-line")
+            val left = el("div", "mover-name")
+            left.appendChild(el("strong", "", symbol))
+            left.appendChild(el("small", "", company))
+            line.appendChild(left)
+            line.appendChild(el("strong", "mover-quote", fmt(metricValue)))
+            panel.appendChild(line)
+        }
+        shell.appendChild(panel)
+    }
+    val volumeRows = rankingRows("topVolume", "volumeLeaders", "mostActiveByVolume", "top_volume")
+        .ifEmpty { live.filter { number(pick(it, "volume", "tradedShares", "quantity", "totalTradedQuantity")) != null }
+            .sortedByDescending { number(pick(it, "volume", "tradedShares", "quantity", "totalTradedQuantity")) ?: 0.0 } }
+    val transactionRows = rankingRows("topTransactions", "transactionLeaders", "mostActiveByTransactions", "top_transactions")
+        .ifEmpty { live.filter { number(pick(it, "transactions", "totalTrades", "tradeCount", "numberOfTrades", "trades")) != null }
+            .sortedByDescending { number(pick(it, "transactions", "totalTrades", "tradeCount", "numberOfTrades", "trades")) ?: 0.0 } }
+    activityPanel("Top volume", "Most traded shares · latest available session", volumeRows,
+        arrayOf("volume", "tradedShares", "quantity", "totalTradedQuantity"))
+    activityPanel("Top transactions", "Most trade executions · latest available session", transactionRows,
+        arrayOf("transactions", "totalTrades", "tradeCount", "numberOfTrades", "trades"))
 
     val sectionHead = el("div", "section-head")
     val sectionTitle = el("div")
@@ -520,8 +575,9 @@ private fun render(root: HTMLElement, payload: dynamic, search: String = "", sel
         val symbol = pick(row, "symbol", "stockSymbol", "ticker", "code")?.toString() ?: "—"
         val company = pick(row, "company", "companyName", "name", "securityName")?.toString() ?: ""
         val ltp = number(pick(row, "ltp", "lastTradedPrice", "close", "price"))
-        val delta = number(pick(row, "change", "pointChange", "changeValue"))
-        val changePct = number(pick(row, "percentChange", "percentageChange", "changePercent", "perChange"))
+        val move = verifiedMove(row)
+        val delta = move.amount
+        val changePct = move.percent
         val volume = number(pick(row, "volume", "tradedShares", "quantity"))
         val rowNode = el("div", "table-row")
         val nameCell = el("div", "table-cell stock-name")
