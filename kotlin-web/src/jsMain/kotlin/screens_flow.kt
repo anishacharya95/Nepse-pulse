@@ -1119,8 +1119,10 @@ fun aiToolsScreen(initialSymbol: String = ""): HTMLElement {
 
     buildPrediction = { bars, analysis ->
         val panel = card("detective")
-        val odds = historicalAnalogueOdds(bars, 5, 40)
-        panel.appendChild(cardHead("Quantix-style historical prediction", symbol + " · next 5 daily sessions"))
+        val odds1 = historicalAnalogueOdds(bars, 1, 40)
+        val odds5 = historicalAnalogueOdds(bars, 5, 40)
+        val odds20 = historicalAnalogueOdds(bars, 20, 40)
+        panel.appendChild(cardHead("Quantix-style historical prediction", symbol + " · 1, 5 and 20 daily-session horizons"))
         val sample = bars.takeLast(60)
         val closes = sample.map { it.close }
         val fit = regressionOf(closes.mapIndexed { index, value -> index to value })
@@ -1137,23 +1139,32 @@ fun aiToolsScreen(initialSymbol: String = ""): HTMLElement {
         evidence.appendChild(evidenceCard("Trendline slope", fit?.first?.let { price(it) + " per session" } ?: "Unavailable", listOf("Linear regression over latest " + closes.size + " sessions")))
         evidence.appendChild(evidenceCard("Support / resistance", price(analysis.support) + " / " + price(analysis.resistance), listOf("Projected from confirmed swing lows and highs")))
         panel.appendChild(evidence)
-        val probability = card("tool-card")
-        probability.appendChild(cardHead("Historical direction probability", "Nearest 40 similar 20-session price windows"))
-        if (odds.bullishProbability == null) {
-            probability.appendChild(emptyState("Insufficient historical analogues",
-                "Only " + odds.candidates + " candidate windows were available. Probabilities are withheld until at least 24 nearest historical outcomes exist."))
-        } else {
-            val grid = el("div", "stat-grid")
-            grid.appendChild(statTile("BULLISH FREQUENCY", percent(odds.bullishProbability * 100.0), odds.samples.toString() + " nearest analogues", "up"))
-            grid.appendChild(statTile("BEARISH FREQUENCY", percent((1.0 - odds.bullishProbability) * 100.0), "Complement of bullish frequency", "down"))
-            grid.appendChild(statTile("MEDIAN MOVE", percent((odds.medianReturn ?: 0.0) * 100.0), "Observed over next 5 sessions"))
-            grid.appendChild(statTile("10–90% HISTORICAL RANGE",
-                percent((odds.q10 ?: 0.0) * 100.0) + " to " + percent((odds.q90 ?: 0.0) * 100.0), "Historical analogue outcomes"))
-            probability.appendChild(grid)
-            probability.appendChild(el("p", "muted small",
-                "Smoothed historical frequencies from comparable past windows, not model confidence or guaranteed future odds. Sample size: " + odds.samples + "."))
+        fun horizonCard(label: String, odds: HistoricalOdds): HTMLElement {
+            val probability = card("tool-card")
+            probability.appendChild(cardHead(label + " outlook", "Historical nearest-window analogues"))
+            if (odds.bullishProbability == null) {
+                probability.appendChild(emptyState("Insufficient historical analogues",
+                    odds.candidates.toString() + " candidate windows; at least 24 nearest outcomes are required before showing a probability."))
+            } else {
+                val lastPrice = analysis.last ?: bars.last().close
+                val medianPrice = odds.medianReturn?.let { lastPrice * (1.0 + it) }
+                val lowerPrice = odds.q10?.let { lastPrice * (1.0 + it) }
+                val upperPrice = odds.q90?.let { lastPrice * (1.0 + it) }
+                val grid = el("div", "stat-grid")
+                grid.appendChild(statTile("BULLISH FREQUENCY", percent(odds.bullishProbability * 100.0), odds.samples.toString() + " nearest analogues", "up"))
+                grid.appendChild(statTile("BEARISH FREQUENCY", percent((1.0 - odds.bullishProbability) * 100.0), "Complement of bullish frequency", "down"))
+                grid.appendChild(statTile("MEDIAN MOVE", percent((odds.medianReturn ?: 0.0) * 100.0), "Observed historical return"))
+                grid.appendChild(statTile("MEDIAN PRICE LEVEL", price(medianPrice), "Based on current close"))
+                probability.appendChild(grid)
+                probability.appendChild(el("p", "muted small",
+                    "Historical 10–90% price range: " + price(lowerPrice) + " to " + price(upperPrice) +
+                        ". Sample: " + odds.samples + ". These are observed frequencies, not model confidence or guaranteed future odds."))
+            }
+            return probability
         }
-        panel.appendChild(probability)
+        panel.appendChild(horizonCard("1-session", odds1))
+        panel.appendChild(horizonCard("5-session", odds5))
+        panel.appendChild(horizonCard("20-session", odds20))
         panel.appendChild(el("p", "muted small", "The model uses completed daily candles only. It does not fabricate future prices and withholds probabilities when fewer than 24 comparable outcomes are available."))
         body.appendChild(panel)
     }
