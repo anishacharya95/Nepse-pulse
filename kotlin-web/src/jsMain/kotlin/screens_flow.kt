@@ -1173,6 +1173,7 @@ fun aiToolsScreen(initialSymbol: String = ""): HTMLElement {
         val panel = card("detective")
         val patterns = detectedChartPatterns(bars)
         panel.appendChild(cardHead("Automatic chart-pattern detection", symbol + " · " + bars.size + " verified daily candles"))
+        panel.appendChild(candleChart(bars, 320))
         val sample = bars.takeLast(60)
         val closes = sample.map { it.close }
         val fit = regressionOf(closes.mapIndexed { index, value -> index to value })
