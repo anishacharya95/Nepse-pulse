@@ -83,6 +83,7 @@ class MainActivity : Activity() {
                 val mime = when {
                     asset.endsWith(".js") -> "application/javascript"
                     asset.endsWith(".css") -> "text/css"
+                    asset.endsWith(".png") -> "image/png"
                     else -> "text/html"
                 }
                 return try {
