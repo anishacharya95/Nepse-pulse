@@ -325,11 +325,14 @@ fun quoteOf(row: dynamic): Quote {
     val symbol = text(pick(row, "symbol", "stockSymbol", "ticker", "securitySymbol", "code", "scrip"))?.uppercase() ?: "—"
     val name = text(pick(row, "companyName", "securityName", "company", "name", "description")) ?: symbol
     val ltp = num(pick(row, "lastTradedPrice", "ltp", "closingPrice", "closePrice", "lastPrice", "price", "close"))
-    val prev = num(pick(row, "previousClose", "previousDayClosePrice", "prevClose", "prev", "previousDayClose", "cp"))
-    val change = num(pick(row, "pointChange", "change", "changeValue", "difference"))
-        ?: if (ltp != null && prev != null) ltp - prev else null
-    val pct = num(pick(row, "percentageChange", "percentChange", "perChange", "changePercent", "pChange"))
-        ?: if (ltp != null && prev != null && prev != 0.0) (ltp - prev) / prev * 100.0 else null
+    val prev = num(pick(row, "previousClose", "previousDayClosePrice", "previousClosingPrice", "previousDayClosingPrice", "prevClose", "prev", "previousDayClose", "cp"))
+    // Price-derived movement is authoritative when both prices are present.
+    // Provider change fields can be stale, inverted or calculated against a
+    // different reference close; use them only when the price pair is absent.
+    val derivedChange = if (ltp != null && prev != null && ltp > 0.0 && prev > 0.0) ltp - prev else null
+    val change = derivedChange ?: num(pick(row, "pointChange", "change", "changeValue", "difference"))
+    val pct = if (derivedChange != null && prev != null) derivedChange / prev * 100.0
+        else num(pick(row, "percentageChange", "percentChange", "perChange", "changePercent", "pChange"))
     return Quote(
         symbol = symbol,
         name = name,
@@ -381,26 +384,28 @@ fun summaryDouble(payload: dynamic, vararg labels: String): Double? {
     return null
 }
 
-fun marketBreadth(payload: dynamic): Triple<Int, Int, Int> {
-    val breadth = payload?.breadth
-    val advancing = num(pick(breadth, "advancing", "advances", "advance"))?.toInt()
-    val declining = num(pick(breadth, "declining", "declines", "decline"))?.toInt()
-    val unchanged = num(pick(breadth, "unchanged", "neutral"))?.toInt()
-    if (advancing != null && declining != null) {
-        return Triple(advancing, declining, unchanged ?: 0)
-    }
+fun marketBreadth(payload: dynamic): Triple<Int?, Int?, Int?> {
+    // Recalculate from unique, verified LTP/previous-close pairs. Do not trust
+    // a provider's pre-aggregated breadth totals when the individual securities
+    // disagree with them.
+    val seen = HashSet<String>()
     var up = 0
     var down = 0
     var flat = 0
     for (quote in Ctx.quotes) {
-        val pct = quote.pct ?: continue
+        val symbol = quote.symbol.trim().uppercase()
+        if (symbol.isBlank() || symbol == "—" || !seen.add(symbol)) continue
+        val last = quote.ltp ?: continue
+        val previous = quote.prev ?: continue
+        if (last <= 0.0 || previous <= 0.0) continue
+        val delta = last - previous
         when {
-            pct > 0 -> up++
-            pct < 0 -> down++
+            delta > 0.0000001 -> up++
+            delta < -0.0000001 -> down++
             else -> flat++
         }
     }
-    return Triple(up, down, flat)
+    return if (up + down + flat > 0) Triple(up, down, flat) else Triple(null, null, null)
 }
 
 fun loadMarket(force: Boolean = false, onDone: (Boolean, String?) -> Unit) {
@@ -412,13 +417,29 @@ fun loadMarket(force: Boolean = false, onDone: (Boolean, String?) -> Unit) {
             Ctx.lastMarketError = message
             onDone(false, message)
         } else {
+            val liveRows = rowsOf(payload.live)
+            val saved = Store.getJson("last-complete-market")
+            val savedRows = rowsOf(saved?.live)
+            // Keep a complete last-session snapshot on-device. The API may
+            // return an empty/partial live array once NEPSE closes.
+            if (payload.marketOpen == true && liveRows.size >= 20) {
+                Store.putJson("last-complete-market", payload)
+            } else if (payload.marketOpen != true && savedRows.size > liveRows.size) {
+                payload.live = saved.live
+                if (rowsOf(payload.gainers).isEmpty()) payload.gainers = saved.gainers
+                if (rowsOf(payload.losers).isEmpty()) payload.losers = saved.losers
+                if (rowsOf(payload.topTurnover).isEmpty()) payload.topTurnover = saved.topTurnover
+                payload.sessionSnapshotSource = "device-cache"
+                payload.sessionSnapshotUpdatedAt = text(pick(saved, "updatedAt")) ?: ""
+            }
             Ctx.market = payload
             Ctx.marketAt = nowMs()
             Ctx.quotes = rowsOf(payload.live).map { row ->
                 val base = quoteOf(row)
                 val sector = sectorFor(row)
                 if (sector.isBlank()) base else base.copy(sector = sector)
-            }
+            }.filter { it.symbol != "—" }
+                .distinctBy { it.symbol.uppercase() }
             Ctx.online = true
             Ctx.lastMarketError = null
             onDone(true, null)
