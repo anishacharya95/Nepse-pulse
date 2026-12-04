@@ -33,6 +33,7 @@ fun withMarket(host: HTMLElement, force: Boolean = false, build: () -> HTMLEleme
 
 fun marketStatusLabel(): String {
     val payload = Ctx.market ?: return "Connecting"
+    if (text(pick(payload, "sessionSnapshotSource")) == "device-cache") return "Last session snapshot"
     return if (payload.marketOpen == true) "Market open" else "Market closed"
 }
 
@@ -47,7 +48,7 @@ fun updatedLabel(): String {
 fun indexValues(): Map<String, Double?> {
     val index = Ctx.market?.index
     val close = num(pick(index, "close", "currentValue", "indexValue", "value", "lastTradedPrice"))
-    val prev = num(pick(index, "previousClose", "previousDayClose", "prevClose", "previousClosing"))
+    val prev = num(pick(index, "previousClose", "previousDayClose", "previousDayClosePrice", "previousClosingPrice", "prevClose", "previousClosing"))
     val derivedChange = if (close != null && prev != null && close > 0.0 && prev > 0.0) close - prev else null
     val change = derivedChange ?: num(pick(index, "change", "pointChange", "difference"))
     val pct = if (derivedChange != null && prev != null) derivedChange / prev * 100.0
@@ -218,7 +219,8 @@ fun loadTransactionCounts(force: Boolean = false, onDone: (Boolean, String?) -> 
                 force = force,
                 timeoutMs = 25_000,
                 onData = { payload ->
-                    val total = num(pick(payload, "total", "count", "totalTransactions", "totalCount", "totalRecords"))?.toInt()
+                    val total = num(pick(payload, "total", "count", "totalTransactions", "totalCount", "totalRecords"))
+                ?.toInt() ?: num(pick(payload?.data, "total", "count", "totalTransactions", "totalCount", "totalRecords"))?.toInt()
                     if (total != null && total >= 0) found[symbol] = total
                     release()
                     pump()
