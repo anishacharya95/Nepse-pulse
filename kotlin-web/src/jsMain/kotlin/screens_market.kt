@@ -93,7 +93,8 @@ fun marketStatCards(payload: dynamic): HTMLElement {
 }
 
 fun moverRow(quote: Quote, positiveList: Boolean): HTMLElement {
-    val signedPercent = quote.pct?.let { if (positiveList) abs(it) else -abs(it) }
+    val rawPercent = quote.pct ?: if (quote.change != null && quote.prev != null && quote.prev > 0.0) quote.change / quote.prev * 100.0 else null
+    val signedPercent = rawPercent?.let { if (positiveList) abs(it) else -abs(it) }
     val tone = if (positiveList) "up" else "down"
     val row = el("div", "mover-row")
     row.appendChild(el("span", "mover-symbol", quote.symbol))
@@ -544,10 +545,10 @@ fun dashboardScreen(): HTMLElement {
             wrap.appendChild(marketStatCards(payload))
 
             val movers = el("div", "grid-2")
-            val gainers = Ctx.quotes.filter { (it.pct ?: 0.0) > 0 }.sortedByDescending { it.pct ?: 0.0 }
-            val losers = Ctx.quotes.filter { (it.pct ?: 0.0) < 0 }.sortedBy { it.pct ?: 0.0 }
-            val apiGainers = quotesOf(payload?.gainers).filter { (it.pct ?: 0.0) > 0.0 }
-            val apiLosers = quotesOf(payload?.losers).filter { (it.pct ?: 0.0) < 0.0 }
+            val gainers = Ctx.quotes.filter { (it.change ?: it.pct ?: 0.0) > 0 }.sortedByDescending { it.pct ?: it.change ?: 0.0 }
+            val losers = Ctx.quotes.filter { (it.change ?: it.pct ?: 0.0) < 0 }.sortedBy { it.pct ?: it.change ?: 0.0 }
+            val apiGainers = quotesOf(payload?.gainers).filter { (it.change ?: it.pct ?: 0.0) > 0.0 }
+            val apiLosers = quotesOf(payload?.losers).filter { (it.change ?: it.pct ?: 0.0) < 0.0 }
             movers.appendChild(moversCard("Top gainers", "Strongest verified moves this session", if (apiGainers.isNotEmpty()) apiGainers else gainers, true))
             movers.appendChild(moversCard("Top losers", "Weakest verified moves this session", if (apiLosers.isNotEmpty()) apiLosers else losers, false))
             wrap.appendChild(movers)
@@ -719,8 +720,8 @@ fun marketOverviewScreen(): HTMLElement {
                 var rows = Ctx.quotes
                 if (sector != "all") rows = rows.filter { it.sector.equals(sector, true) || Ctx.sectorNames.values.contains(it.sector) }
                 when (mode) {
-                    "gainers" -> rows = rows.filter { (it.pct ?: 0.0) > 0 }.sortedByDescending { it.pct ?: 0.0 }
-                    "losers" -> rows = rows.filter { (it.pct ?: 0.0) < 0 }.sortedBy { it.pct ?: 0.0 }
+                    "gainers" -> rows = rows.filter { (it.change ?: it.pct ?: 0.0) > 0 }.sortedByDescending { it.pct ?: it.change ?: 0.0 }
+                    "losers" -> rows = rows.filter { (it.change ?: it.pct ?: 0.0) < 0 }.sortedBy { it.pct ?: it.change ?: 0.0 }
                     "active" -> rows = rows.sortedByDescending { it.turnover ?: it.volume ?: 0.0 }
                     else -> rows = rows.sortedByDescending { it.turnover ?: it.volume ?: 0.0 }
                 }
