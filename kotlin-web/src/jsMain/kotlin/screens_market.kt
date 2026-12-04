@@ -535,7 +535,7 @@ fun dashboardScreen(): HTMLElement {
 
             loadIntraday({ bars ->
                 chartHost.innerHTML = ""
-                chartHost.appendChild(areaChart(bars, 156, intraday = true))
+                chartHost.appendChild(areaChart(bars, 156, intraday = true, trendChange = change ?: pct))
             }, {
                 chartHost.innerHTML = ""
                 chartHost.appendChild(emptyState("Intraday chart unavailable", "The index snapshot series has no intraday points yet."))
@@ -741,11 +741,14 @@ fun marketOverviewScreen(): HTMLElement {
                         val symbolCell = el("div", "symbol-cell")
                         symbolCell.appendChild(el("strong", "", quote.symbol))
                         symbolCell.appendChild(el("small", "", quote.name))
+                        // Keep the amount and percentage in the same direction
+                        // and color, using the normalized previous-close movement.
+                        val movementTone = toneOf(quote.change ?: quote.pct)
                         table.row(listOf(
                             symbolCell,
                             el("div", "mono", price(quote.ltp)),
-                            el("div", "mono tone-" + toneOf(quote.change), changePoints(quote.change)),
-                            el("div", "mono tone-" + toneOf(quote.pct), percent(quote.pct)),
+                            el("div", "mono tone-" + movementTone, changePoints(quote.change)),
+                            el("div", "mono tone-" + movementTone, percent(quote.pct)),
                             el("div", "mono", integer(quote.volume)),
                             el("div", "mono", rupees(quote.turnover))
                         )) { openSymbol(quote.symbol) }
