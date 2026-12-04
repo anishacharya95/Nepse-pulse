@@ -48,10 +48,10 @@ fun indexValues(): Map<String, Double?> {
     val index = Ctx.market?.index
     val close = num(pick(index, "close", "currentValue", "indexValue", "value", "lastTradedPrice"))
     val prev = num(pick(index, "previousClose", "previousDayClose", "prevClose", "previousClosing"))
-    val change = num(pick(index, "change", "pointChange", "difference"))
-        ?: if (close != null && prev != null) close - prev else null
-    val pct = num(pick(index, "perChange", "percentageChange", "percentChange", "changePercent"))
-        ?: if (close != null && prev != null && prev != 0.0) (close - prev) / prev * 100.0 else null
+    val derivedChange = if (close != null && prev != null && close > 0.0 && prev > 0.0) close - prev else null
+    val change = derivedChange ?: num(pick(index, "change", "pointChange", "difference"))
+    val pct = if (derivedChange != null && prev != null) derivedChange / prev * 100.0
+        else num(pick(index, "perChange", "percentageChange", "percentChange", "changePercent"))
     return mapOf(
         "close" to close,
         "change" to change,
@@ -91,12 +91,14 @@ fun marketStatCards(payload: dynamic): HTMLElement {
     return grid
 }
 
-fun moverRow(quote: Quote): HTMLElement {
+fun moverRow(quote: Quote, positiveList: Boolean): HTMLElement {
+    val signedPercent = quote.pct?.let { if (positiveList) abs(it) else -abs(it) }
+    val tone = if (positiveList) "up" else "down"
     val row = el("div", "mover-row")
     row.appendChild(el("span", "mover-symbol", quote.symbol))
     row.appendChild(el("span", "mover-name", quote.name))
     row.appendChild(el("span", "mover-price", price(quote.ltp)))
-    row.appendChild(el("span", "mover-change " + if (quote.isUp) "up" else if (quote.isDown) "down" else "flat", percent(quote.pct)))
+    row.appendChild(el("span", "mover-change $tone", percent(signedPercent)))
     row.onClick { openSymbol(quote.symbol) }
     return row
 }
@@ -107,7 +109,7 @@ fun moversCard(title: String, hint: String, rows: List<Quote>, positive: Boolean
     if (rows.isEmpty()) {
         panel.appendChild(emptyState("No verified movers", "The provider did not return a verified ${if (positive) "gainer" else "loser"} list for this session."))
     } else {
-        for (quote in rows.take(6)) panel.appendChild(moverRow(quote))
+        for (quote in rows.take(6)) panel.appendChild(moverRow(quote, positive))
     }
     return panel
 }
@@ -121,7 +123,22 @@ object TransactionStats {
     var error: String? = null
     private val waiting = ArrayList<(Boolean, String?) -> Unit>()
 
-    fun isFresh(): Boolean = counts.isNotEmpty() && nowMs() - at < 300_000.0
+    init {
+        val saved = Store.getJson("market-transaction-counts")
+        val raw = saved?.counts ?: saved
+        val restored = LinkedHashMap<String, Int>()
+        for (symbol in keysOf(raw)) {
+            val count = num(raw[symbol])?.toInt() ?: continue
+            if (count >= 0) restored[symbol.uppercase()] = count
+        }
+        counts = restored.toMap()
+        at = num(pick(saved, "savedAt")) ?: 0.0
+    }
+
+    // Once the exchange is closed, the persisted latest-session counts remain
+    // the correct ranking until the next live session starts.
+    fun isFresh(): Boolean = counts.isNotEmpty() &&
+        (Ctx.market?.marketOpen != true || nowMs() - at < 300_000.0)
 
     fun addListener(listener: (Boolean, String?) -> Unit) {
         waiting.add(listener)
@@ -129,6 +146,15 @@ object TransactionStats {
 
     fun finish(ok: Boolean) {
         at = nowMs()
+        if (counts.isNotEmpty()) {
+            val raw = js("({})")
+            for ((symbol, count) in counts) raw[symbol] = count
+            val saved = js("({})")
+            saved.counts = raw
+            saved.savedAt = at
+            saved.sessionUpdatedAt = text(pick(Ctx.market, "updatedAt")) ?: ""
+            Store.putJson("market-transaction-counts", saved)
+        }
         loading = false
         val listeners = waiting.toList()
         waiting.clear()
@@ -192,7 +218,7 @@ fun loadTransactionCounts(force: Boolean = false, onDone: (Boolean, String?) -> 
                 force = force,
                 timeoutMs = 25_000,
                 onData = { payload ->
-                    val total = num(pick(payload, "total", "count"))?.toInt()
+                    val total = num(pick(payload, "total", "count", "totalTransactions", "totalCount", "totalRecords"))?.toInt()
                     if (total != null && total >= 0) found[symbol] = total
                     release()
                     pump()
@@ -478,21 +504,22 @@ fun dashboardScreen(): HTMLElement {
             side.appendChild(cardHead("Market breadth", "Advancing versus declining securities"))
             val breadthStats = el("div", "breadth-stats")
             val upTile = el("div", "breadth-stat up")
-            upTile.appendChild(el("span", "breadth-num", breadth.first.toString()))
+            upTile.appendChild(el("span", "breadth-num", breadth.first?.toString() ?: "—"))
             upTile.appendChild(el("span", "breadth-label", "Advancing"))
             val flatTile = el("div", "breadth-stat flat")
-            flatTile.appendChild(el("span", "breadth-num", breadth.third.toString()))
+            flatTile.appendChild(el("span", "breadth-num", breadth.third?.toString() ?: "—"))
             flatTile.appendChild(el("span", "breadth-label", "Unchanged"))
             val downTile = el("div", "breadth-stat down")
-            downTile.appendChild(el("span", "breadth-num", breadth.second.toString()))
+            downTile.appendChild(el("span", "breadth-num", breadth.second?.toString() ?: "—"))
             downTile.appendChild(el("span", "breadth-label", "Declining"))
             breadthStats.add(upTile, flatTile, downTile)
             side.appendChild(breadthStats)
-            side.appendChild(breadthBar(breadth.first, breadth.second, breadth.third))
-            val ratio = if (breadth.second > 0) breadth.first.toDouble() / breadth.second else null
+            side.appendChild(breadthBar(breadth.first ?: 0, breadth.second ?: 0, breadth.third ?: 0))
+            val ratio = if ((breadth.second ?: 0) > 0) (breadth.first ?: 0).toDouble() / (breadth.second ?: 1) else null
             val insights = el("div", "breadth-insights")
             insights.appendChild(pair("Advance / decline ratio", if (ratio == null) "—" else fixed(ratio, 2)))
-            insights.appendChild(pair("Session coverage", integer(Ctx.quotes.size.toDouble()) + " symbols"))
+            val verifiedBreadthCount = (breadth.first ?: 0) + (breadth.second ?: 0) + (breadth.third ?: 0)
+            insights.appendChild(pair("Verified session coverage", if (verifiedBreadthCount > 0) integer(verifiedBreadthCount.toDouble()) + " securities" else "Unavailable"))
             insights.appendChild(pair(
                 "Breadth read",
                 when {
@@ -520,8 +547,8 @@ fun dashboardScreen(): HTMLElement {
             val movers = el("div", "grid-2")
             val gainers = Ctx.quotes.filter { (it.pct ?: 0.0) > 0 }.sortedByDescending { it.pct ?: 0.0 }
             val losers = Ctx.quotes.filter { (it.pct ?: 0.0) < 0 }.sortedBy { it.pct ?: 0.0 }
-            val apiGainers = quotesOf(payload?.gainers)
-            val apiLosers = quotesOf(payload?.losers)
+            val apiGainers = quotesOf(payload?.gainers).filter { (it.pct ?: 0.0) > 0.0 }
+            val apiLosers = quotesOf(payload?.losers).filter { (it.pct ?: 0.0) < 0.0 }
             movers.appendChild(moversCard("Top gainers", "Strongest verified moves this session", if (apiGainers.isNotEmpty()) apiGainers else gainers, true))
             movers.appendChild(moversCard("Top losers", "Weakest verified moves this session", if (apiLosers.isNotEmpty()) apiLosers else losers, false))
             wrap.appendChild(movers)
@@ -530,7 +557,7 @@ fun dashboardScreen(): HTMLElement {
             val flowCards = el("div", "grid-2")
             flowCards.appendChild(flowCard(
                 title = "Top volume",
-                hint = "Most actively traded securities by share quantity",
+                hint = "Most actively traded securities by share quantity · latest available session",
                 metricHeader = "VOLUME",
                 rows = volumeRows,
                 emptyMessage = "The provider did not report traded volume for this session.",
@@ -543,7 +570,7 @@ fun dashboardScreen(): HTMLElement {
                 val rows = transactionLeaders()
                 transactionHost.appendChild(flowCard(
                     title = "Top transactions",
-                    hint = "Highest number of executed contracts this session",
+                    hint = "Highest executed-contract counts · latest available session",
                     metricHeader = "TRADES",
                     rows = rows,
                     loading = TransactionStats.loading && rows.isEmpty(),
