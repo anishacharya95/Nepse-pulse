@@ -448,6 +448,9 @@ fun loadMarket(force: Boolean = false, onDone: (Boolean, String?) -> Unit) {
                 if (rowsOf(payload.gainers).isEmpty()) payload.gainers = saved.gainers
                 if (rowsOf(payload.losers).isEmpty()) payload.losers = saved.losers
                 if (rowsOf(payload.topTurnover).isEmpty()) payload.topTurnover = saved.topTurnover
+                if (rowsOf(payload.topTraded).isEmpty()) payload.topTraded = saved.topTraded
+                if (rowsOf(payload.topTransactions).isEmpty()) payload.topTransactions = saved.topTransactions
+                if (rowsOf(payload.topVolume).isEmpty()) payload.topVolume = saved.topVolume
                 payload.sessionSnapshotSource = "device-cache"
                 payload.sessionSnapshotUpdatedAt = text(pick(saved, "updatedAt")) ?: ""
             }
