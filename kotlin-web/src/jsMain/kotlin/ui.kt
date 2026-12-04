@@ -604,7 +604,7 @@ fun candleChart(bars: List<Bar>, height: Int = 330, intraday: Boolean = false): 
     return wrap
 }
 
-fun areaChart(bars: List<Bar>, height: Int = 220, intraday: Boolean = true): HTMLElement {
+fun areaChart(bars: List<Bar>, height: Int = 220, intraday: Boolean = true, trendChange: Double? = null): HTMLElement {
     val wrap = el("div", "chart")
     val canvas = mountCanvas(wrap, height)
 
@@ -626,8 +626,15 @@ fun areaChart(bars: List<Bar>, height: Int = 220, intraday: Boolean = true): HTM
         val high = maxValue + pad
         val gridColor = cssVar("--grid", "rgba(148,163,184,.16)")
         val axisColor = cssVar("--muted", "#8ba0b8")
-        val rising = visible.last().close >= visible.first().close
-        val accent = if (rising) cssVar("--up", "#22c58b") else cssVar("--down", "#f4566d")
+        // For the NEPSE dashboard, color the whole session against the
+        // previous official close, not just the short intraday window visible.
+        // Other callers retain the first-to-last series comparison.
+        val direction = trendChange ?: (visible.last().close - visible.first().close)
+        val accent = when {
+            direction > 0.0000001 -> cssVar("--up", "#22c58b")
+            direction < -0.0000001 -> cssVar("--down", "#f4566d")
+            else -> cssVar("--muted", "#8ba0b8")
+        }
         drawGrid(ctx, left, top, plotWidth, plotHeight, low, high, gridColor, "10px Inter, system-ui, sans-serif")
         ctx.beginPath()
         visible.forEachIndexed { index, bar ->
