@@ -120,6 +120,7 @@ fun moversCard(title: String, hint: String, rows: List<Quote>, positive: Boolean
 object TransactionStats {
     var counts: Map<String, Int> = emptyMap()
     var at: Double = 0.0
+    var sessionDate: String = ""
     var loading: Boolean = false
     var error: String? = null
     private val waiting = ArrayList<(Boolean, String?) -> Unit>()
@@ -134,6 +135,7 @@ object TransactionStats {
         }
         counts = restored.toMap()
         at = num(pick(saved, "savedAt")) ?: 0.0
+        sessionDate = text(pick(saved, "sessionDate")) ?: ""
     }
 
     // Once the exchange is closed, the persisted latest-session counts remain
@@ -153,6 +155,7 @@ object TransactionStats {
             saved.counts = raw
             saved.savedAt = at
             saved.sessionUpdatedAt = text(pick(Ctx.market, "updatedAt")) ?: ""
+            saved.sessionDate = sessionDate
             Store.putJson("market-transaction-counts", saved)
         }
         loading = false
@@ -202,6 +205,7 @@ fun loadTransactionCounts(force: Boolean = false, onDone: (Boolean, String?) -> 
             }
             if (complete && found.isNotEmpty()) {
                 TransactionStats.counts = found.toMap()
+                TransactionStats.sessionDate = text(pick(payload, "businessDate")) ?: TransactionStats.sessionDate
                 TransactionStats.error = null
             } else {
                 TransactionStats.error = if (TransactionStats.counts.isNotEmpty()) {
@@ -566,7 +570,7 @@ fun dashboardScreen(): HTMLElement {
                 val rows = transactionLeaders()
                 transactionHost.appendChild(flowCard(
                     title = "Top transactions",
-                    hint = "Highest executed-contract counts · latest available session",
+                    hint = "Highest executed-contract counts · " + (TransactionStats.sessionDate.ifBlank { "latest completed session" }),
                     metricHeader = "TRADES",
                     rows = rows,
                     loading = TransactionStats.loading && rows.isEmpty(),
