@@ -52,12 +52,13 @@ fun updatedLabel(): String {
 
 fun indexValues(): Map<String, Double?> {
     val index = Ctx.market?.index
-    val close = num(pick(index, "close", "currentValue", "indexValue", "value", "lastTradedPrice"))
-    val prev = num(pick(index, "previousClose", "previousDayClose", "prevClose", "previousClosing"))
-    val change = num(pick(index, "change", "pointChange", "difference"))
-        ?: if (close != null && prev != null) close - prev else null
-    val pct = num(pick(index, "perChange", "percentageChange", "percentChange", "changePercent"))
-        ?: if (close != null && prev != null && prev != 0.0) (close - prev) / prev * 100.0 else null
+    val close = num(pick(index, "close", "currentValue", "indexValue", "value", "lastTradedPrice", "ltp"))
+    val prev = num(pick(index, "previousClose", "previousDayClose", "prevClose", "previousClosing", "previousDayClosePrice"))
+    val change = if (close != null && prev != null && close > 0.0 && prev > 0.0) close - prev
+        else num(pick(index, "change", "pointChange", "difference"))
+    val pct = if (close != null && prev != null && close > 0.0 && prev > 0.0)
+        (close - prev) / prev * 100.0
+        else num(pick(index, "perChange", "percentageChange", "percentChange", "changePercent"))
     return mapOf(
         "close" to close,
         "change" to change,
@@ -339,13 +340,45 @@ fun dashboardScreen(): HTMLElement {
             wrap.appendChild(marketStatCards(payload))
 
             val movers = el("div", "grid-2")
-            val gainers = Ctx.quotes.filter { (it.pct ?: 0.0) > 0 }.sortedByDescending { it.pct ?: 0.0 }
-            val losers = Ctx.quotes.filter { (it.pct ?: 0.0) < 0 }.sortedBy { it.pct ?: 0.0 }
-            val apiGainers = quotesOf(payload?.gainers)
-            val apiLosers = quotesOf(payload?.losers)
-            movers.appendChild(moversCard("Top gainers", "Strongest verified moves this session", if (apiGainers.isNotEmpty()) apiGainers else gainers, true))
-            movers.appendChild(moversCard("Top losers", "Weakest verified moves this session", if (apiLosers.isNotEmpty()) apiLosers else losers, false))
+            val gainers = Ctx.quotes.filter { (it.change ?: 0.0) > 0.0000001 }.sortedByDescending { it.pct ?: 0.0 }
+            val losers = Ctx.quotes.filter { (it.change ?: 0.0) < -0.0000001 }.sortedBy { it.pct ?: 0.0 }
+            movers.appendChild(moversCard("Top gainers", "Strongest verified moves this session", gainers, true))
+            movers.appendChild(moversCard("Top losers", "Weakest verified moves this session", losers, false))
             wrap.appendChild(movers)
+
+            val activity = el("div", "grid-2")
+            fun activityCard(title: String, hint: String, rows: List<Quote>, metric: (Quote) -> String, empty: String): HTMLElement {
+                val panel = card("movers-card")
+                panel.appendChild(cardHead(title, hint))
+                if (rows.isEmpty()) {
+                    panel.appendChild(emptyState("No verified activity data", empty))
+                } else {
+                    for (quote in rows.take(6)) {
+                        val line = el("div", "mover-row")
+                        line.appendChild(el("span", "mover-symbol", quote.symbol))
+                        line.appendChild(el("span", "mover-name", quote.name))
+                        line.appendChild(el("span", "mover-price", metric(quote)))
+                        line.onClick { openSymbol(quote.symbol) }
+                        panel.appendChild(line)
+                    }
+                }
+                return panel
+            }
+            val volumeRows = quotesOf(payload?.topVolume).ifEmpty {
+                Ctx.quotes.filter { (it.volume ?: 0.0) > 0.0 }.sortedByDescending { it.volume ?: 0.0 }
+            }
+            val transactionRows = quotesOf(payload?.topTransactions).ifEmpty {
+                Ctx.quotes.filter { (it.transactions ?: 0.0) > 0.0 }.sortedByDescending { it.transactions ?: 0.0 }
+            }
+            activity.appendChild(activityCard(
+                "Top volume", "Most shares traded · latest session snapshot", volumeRows,
+                { integer(it.volume) }, "The provider has not reported share quantity for this session."
+            ))
+            activity.appendChild(activityCard(
+                "Top transactions", "Most executed trades · latest session snapshot", transactionRows,
+                { integer(it.transactions) }, "The provider has not supplied per-security transaction counts."
+            ))
+            wrap.appendChild(activity)
 
             val flow = el("div", "grid-2-wide")
             val turnoverCard = card("turnover-card")
