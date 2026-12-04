@@ -684,6 +684,7 @@ private fun render(root: HTMLElement, payload: dynamic, search: String = "", sel
             chartFrame.setAttribute("src", "https://www.tradingview.com/widgetembed/?symbol=NEPSE%3A$selectedSymbol&interval=D&theme=dark&style=1&locale=en&hide_top_toolbar=false&hide_side_toolbar=true&allow_symbol_change=true&save_image=false&calendar=false&support_host=https%3A%2F%2Fwww.tradingview.com")
             chartFrame.className = "tradingview-frame"
             detail.appendChild(chartFrame)
+            addHistoricalAnalysis(detail, selectedSymbol)
             shell.appendChild(detail)
         }
     }
@@ -707,6 +708,74 @@ private fun render(root: HTMLElement, payload: dynamic, search: String = "", sel
     searchInput.addEventListener("input", { _ -> render(root, payload, searchInput.value, selectedSymbol, filterMode) })
 }
 
+private fun addHistoricalAnalysis(detail: HTMLElement, symbol: String) {
+    val panel = el("section", "stock-detail")
+    panel.appendChild(el("div", "eyebrow", "QUANTIX-STYLE TECHNICAL OUTLOOK"))
+    panel.appendChild(el("h3", "", "Historical pattern & probability analysis"))
+    panel.appendChild(el("p", "metric-detail", "Uses this security's own published daily candles. Historical frequencies are not guarantees."))
+    val status = el("div", "mover-empty", "Loading verified daily history…")
+    panel.appendChild(status)
+    detail.appendChild(panel)
+    val safeSymbol = js("encodeURIComponent(symbol)") as String
+    val url = "$API_BASE/api/history/security/$safeSymbol"
+    val request = js("window.fetch(url, { cache: 'no-store', headers: { 'Accept': 'application/json' } })") as Promise<dynamic>
+    request.then { response: dynamic ->
+        if (response.ok != true) throw IllegalStateException("History endpoint HTTP " + response.status.toString())
+        response.json() as Promise<dynamic>
+    }.then { payload: dynamic ->
+        val body = if (payload.data != null && payload.data != undefined) payload.data else payload
+        val raw = rowsOf(body.candles).ifEmpty { rowsOf(body.history) }.ifEmpty { rowsOf(body.results) }.ifEmpty { rowsOf(body) }
+        val closes = raw.mapNotNull { number(pick(it, "close", "closingPrice", "closePrice", "ltp", "price")) }.filter { it.isFinite() && it > 0.0 }
+        if (closes.size < 25) {
+            status.textContent = "Not enough verified daily candles for statistical analysis. Need 25; received " + closes.size
+        } else {
+            val recent = closes.takeLast(20)
+            val latest = recent.last()
+            val average = recent.average()
+            val xMean = (0 until recent.size).average()
+            val yMean = recent.average()
+            var numerator = 0.0
+            var denominator = 0.0
+            recent.forEachIndexed { i, value ->
+                numerator += (i - xMean) * (value - yMean)
+                denominator += (i - xMean) * (i - xMean)
+            }
+            val slope = if (denominator > 0.0) numerator / denominator else 0.0
+            val returns = (1 until closes.size).map { i -> closes[i] / closes[i - 1] - 1.0 }
+            val windows = (0 until closes.size - 5).map { i -> closes[i + 5] / closes[i] - 1.0 }
+            val bullish = windows.count { it > 0.0 }.toDouble() / windows.size
+            val bearish = windows.count { it < 0.0 }.toDouble() / windows.size
+            val meanReturn = returns.average()
+            val variance = returns.map { (it - meanReturn) * (it - meanReturn) }.average()
+            val band = latest * kotlin.math.sqrt(variance.coerceAtLeast(0.0)) * kotlin.math.sqrt(5.0) * 1.96
+            val trend = when { latest > average && slope > 0.0 -> "Bullish"; latest < average && slope < 0.0 -> "Bearish"; else -> "Sideways / mixed" }
+            status.textContent = ""
+            val stats = listOf(
+                "Trend (20 sessions)" to trend,
+                "Latest close" to fmt(latest),
+                "20-session moving average" to fmt(average),
+                "Linear trendline slope / session" to fmt(slope),
+                "20-session support estimate" to fmt(recent.minOrNull() ?: latest),
+                "20-session resistance estimate" to fmt(recent.maxOrNull() ?: latest),
+                "Bullish 5-session historical frequency" to pct(bullish * 100.0),
+                "Bearish 5-session historical frequency" to pct(bearish * 100.0),
+                "Illustrative 95% volatility range" to (fmt((latest - band).coerceAtLeast(0.0)) + " – " + fmt(latest + band)),
+                "Historical sample" to (windows.size.toString() + " overlapping 5-session outcomes")
+            )
+            stats.forEach { (label, value) ->
+                val row = el("div", "mover-line")
+                row.appendChild(el("small", "mover-name", label))
+                row.appendChild(el("strong", "mover-quote", value))
+                status.appendChild(row)
+            }
+            status.appendChild(el("p", "metric-detail", "Probability values are observed historical frequencies, not AI confidence or guaranteed future outcomes. Trendline and levels are descriptive estimates."))
+        }
+        null
+    }.catch { error: Throwable ->
+        status.textContent = "Historical analysis unavailable: " + (error.message ?: "provider did not return candle data")
+        null
+    }
+}
 private fun showError(root: HTMLElement, message: String) {
     root.innerHTML = ""
     val shell = el("main", "shell")
