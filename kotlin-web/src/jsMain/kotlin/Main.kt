@@ -802,6 +802,28 @@ private fun refresh(root: HTMLElement) {
         response.json() as Promise<dynamic>
     }.then { payload: dynamic ->
         if (payload.ok == false) throw IllegalStateException(pick(payload, "error")?.toString() ?: "Market service returned an error")
+        val data = if (payload.data != null && payload.data != undefined) payload.data else payload
+        val storage = window.asDynamic().localStorage
+        val cacheKey = "nepse-pulse-kotlin-last-complete-session-v1"
+        val currentRows = rowsOf(data.live)
+        if (currentRows.isNotEmpty()) {
+            // Persist the last complete market snapshot locally so activity
+            // rankings remain available after the exchange closes.
+            storage.setItem(cacheKey, js("JSON.stringify(data)") as String)
+        } else if (data.marketOpen == false) {
+            val cached = storage.getItem(cacheKey)
+            if (cached != null && cached != undefined) {
+                val previous = js("JSON.parse(cached)")
+                if (rowsOf(previous.live).isNotEmpty()) {
+                    data.live = previous.live
+                    if (rowsOf(data.gainers).isEmpty()) data.gainers = previous.gainers
+                    if (rowsOf(data.losers).isEmpty()) data.losers = previous.losers
+                    if (rowsOf(data.topVolume).isEmpty()) data.topVolume = previous.topVolume
+                    if (rowsOf(data.topTransactions).isEmpty()) data.topTransactions = previous.topTransactions
+                    data.sessionSnapshotSource = "device-cache"
+                }
+            }
+        }
         render(root, payload, currentSearch, currentSelectedSymbol, currentFilterMode)
         null
     }.catch { error: Throwable ->
