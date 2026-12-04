@@ -74,6 +74,10 @@ class MainActivity : Activity() {
                     "/", "/index.html" -> "www/index.html"
                     "/kotlin-web.js" -> "www/kotlin-web.js"
                     "/styles.css" -> "www/styles.css"
+                    "/auth-config.js" -> "www/auth-config.js"
+                    "/nepse-pulse-exact-icon.png" -> "www/nepse-pulse-exact-icon.png"
+                    "/privacy-policy.html" -> "www/privacy-policy.html"
+                    "/delete-account.html" -> "www/delete-account.html"
                     else -> return null
                 }
                 val mime = when {
