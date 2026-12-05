@@ -328,7 +328,7 @@ private fun reportActivityRows(value: dynamic, kind: String): List<Pair<String, 
             else -> num(pick(row, "transactions", "totalTransactions", "totalTrades", "noOfTransactions", "tradeCount", "numberOfTransactions"))
         } ?: return@mapNotNull null
         symbol to metric
-    }.distinctBy { it.first }.take(5)
+    }.distinctBy { it.first }.take(10)
 
 private fun reportData(payload: dynamic, indexBars: List<Bar> = emptyList()): DailyReportData {
     val summary = pick(payload, "summary")
@@ -393,11 +393,11 @@ private fun drawDailyReport(data: DailyReportData, logo: dynamic = null): String
     return try {
         val canvas = document.createElement("canvas").asDynamic()
         canvas.width = 1080
-        canvas.height = 1900
+        canvas.height = 2300
         val ctx = canvas.getContext("2d")
         ctx.fillStyle = "#07111f"
-        ctx.fillRect(0, 0, 1080, 1350)
-        val bg = ctx.createLinearGradient(0, 0, 1080, 1350)
+        ctx.fillRect(0, 0, 1080, 2300)
+        val bg = ctx.createLinearGradient(0, 0, 1080, 2300)
         bg.addColorStop(0, "#10243a")
         bg.addColorStop(1, "#07111f")
         ctx.fillStyle = bg
@@ -505,13 +505,13 @@ private fun drawDailyReport(data: DailyReportData, logo: dynamic = null): String
             val x = 64 + i * 322
             val (heading, rows, kind) = activityPanels[i]
             ctx.fillStyle = "#14283e"
-            ctx.beginPath(); ctx.roundRect(x, 1280, 300, 330, 20); ctx.fill()
+            ctx.beginPath(); ctx.roundRect(x, 1280, 300, 500, 20); ctx.fill()
             ctx.fillStyle = "#f2f7ff"; ctx.font = "bold 20px Arial"
             ctx.fillText(heading, x + 20, 1320)
             ctx.font = "bold 18px Arial"
-            for (j in 0 until 5) {
+            for (j in 0 until 10) {
                 val item = rows.getOrNull(j)
-                val yRow = 1370 + j * 43
+                val yRow = 1355 + j * 39
                 ctx.fillStyle = "#edf4fc"
                 ctx.fillText(item?.first?.take(13) ?: "—", x + 20, yRow)
                 ctx.fillStyle = "#9bb0c7"
@@ -525,23 +525,23 @@ private fun drawDailyReport(data: DailyReportData, logo: dynamic = null): String
         }
 
         ctx.fillStyle = "#14283e"
-        ctx.beginPath(); ctx.roundRect(64, 1630, 952, 190, 22); ctx.fill()
+        ctx.beginPath(); ctx.roundRect(64, 1820, 952, 250, 22); ctx.fill()
         ctx.fillStyle = "#f2f7ff"; ctx.font = "bold 24px Arial"
-        ctx.fillText("NEPSE TECHNICAL SNAPSHOT", 96, 1675)
+        ctx.fillText("NEPSE TECHNICAL SNAPSHOT", 96, 1865)
         val tech = data.technical
         ctx.font = "bold 20px Arial"; ctx.fillStyle = "#9bb0c7"
         if (tech == null) {
-            ctx.fillText("Insufficient verified daily index history for technical indicators", 96, 1730)
+            ctx.fillText("Insufficient verified daily index history for technical indicators", 96, 1930)
         } else {
-            ctx.fillText("TREND  " + tech.trend, 96, 1730)
-            ctx.fillText("RSI(14)  " + (tech.rsi?.let { fixed(it, 1) } ?: "N/A"), 430, 1730)
-            ctx.fillText("SMA20  " + (tech.sma20?.let { price(it) } ?: "N/A"), 730, 1730)
-            ctx.fillText("SMA50  " + (tech.sma50?.let { price(it) } ?: "N/A"), 96, 1780)
-            ctx.fillText("SUPPORT  " + (tech.support?.let { price(it) } ?: "N/A"), 430, 1780)
-            ctx.fillText("RESISTANCE  " + (tech.resistance?.let { price(it) } ?: "N/A"), 730, 1780)
+            ctx.fillText("TREND  " + tech.trend, 96, 1930)
+            ctx.fillText("RSI(14)  " + (tech.rsi?.let { fixed(it, 1) } ?: "N/A"), 430, 1930)
+            ctx.fillText("SMA20  " + (tech.sma20?.let { price(it) } ?: "N/A"), 730, 1930)
+            ctx.fillText("SMA50  " + (tech.sma50?.let { price(it) } ?: "N/A"), 96, 1990)
+            ctx.fillText("SUPPORT  " + (tech.support?.let { price(it) } ?: "N/A"), 430, 1990)
+            ctx.fillText("RESISTANCE  " + (tech.resistance?.let { price(it) } ?: "N/A"), 730, 1990)
         }
         ctx.fillStyle = "#8da4bd"; ctx.font = "16px Arial"
-        ctx.fillText("Source: NEPSE Pulse verified market/history feeds · Technical indicators are descriptive, not advice", 96, 1860)
+        ctx.fillText("Source: NEPSE Pulse verified market/history feeds · Technical indicators are descriptive, not advice", 96, 2160)
         canvas.toDataURL("image/png") as String
     } catch (error: dynamic) {
         logError("daily report PNG", error)
@@ -576,8 +576,8 @@ fun dailyMarketReportScreen(): HTMLElement {
     val download = actionButton("Download PNG", "primary", "download") {}
     download.asDynamic().disabled = true
     actions.appendChild(download)
-    fun renderReportData(data: DailyReportData) {
-        val png = drawDailyReport(data, if (reportLogo.complete == true) reportLogo else null)
+    fun renderReportImage(data: DailyReportData, includeLogo: Boolean) {
+        val png = drawDailyReport(data, if (includeLogo) reportLogo else null)
         state.innerHTML = ""
         if (png == null) {
             state.appendChild(intelligenceNote("The report image could not be generated on this device.", "down"))
@@ -592,6 +592,15 @@ fun dailyMarketReportScreen(): HTMLElement {
                 anchor.click()
             }
             state.appendChild(intelligenceNote("PNG ready · " + data.date + " · " + data.moodLabel, "neutral"))
+        }
+    }
+
+    fun renderReportData(data: DailyReportData) {
+        if (reportLogo.complete == true && reportLogo.naturalWidth > 0) {
+            renderReportImage(data, true)
+        } else {
+            reportLogo.onload = { renderReportImage(data, true); null }
+            reportLogo.onerror = { renderReportImage(data, false); null }
         }
     }
 
