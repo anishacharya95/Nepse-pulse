@@ -653,32 +653,53 @@ fun dailyMarketReportScreen(): HTMLElement {
         }
     }
 
-    fun renderReportData(data: DailyReportData) {
+    fun renderReportData(data: DailyReportData, fallbackMessage: String? = null) {
         if (reportLogo.complete == true && reportLogo.naturalWidth > 0) {
             renderReportImage(data, true)
         } else {
             reportLogo.onload = { renderReportImage(data, true); null }
             reportLogo.onerror = { renderReportImage(data, false); null }
         }
+        if (!fallbackMessage.isNullOrBlank()) {
+            state.appendChild(intelligenceNote(fallbackMessage, "neutral"))
+        }
     }
 
-    fun renderReportPayload(payload: dynamic) {
+    fun renderReportPayload(payload: dynamic, fallbackMessage: String? = null) {
         // Technical indicators are calculated from the same NEPSE index history
         // endpoint used by charts; if history is unavailable, market report still renders.
         Http.get("/api/history?index=58", ttlMs = 300_000.0, timeoutMs = 35_000, onData = { history ->
-            renderReportData(reportData(payload, parseBars(history)))
+            renderReportData(reportData(payload, parseBars(history)), fallbackMessage)
         }, onError = {
-            renderReportData(reportData(payload))
+            renderReportData(reportData(payload), fallbackMessage)
+        })
+    }
+
+    fun loadReportFeed(force: Boolean) {
+        Http.get("/api/command-center", ttlMs = if (force) 0.0 else 30_000.0, force = force, timeoutMs = 60_000, onData = { payload ->
+            renderReportPayload(payload)
+        }, onError = { commandCenterError ->
+            // The main market feed is also a verified source and powers the
+            // Home/Market screens. Use it as a graceful fallback so a failure
+            // isolated to the aggregate Command Center endpoint does not hide
+            // an otherwise available daily market report.
+            Http.get("/api/market", ttlMs = 0.0, force = true, timeoutMs = 45_000, onData = { marketPayload ->
+                renderReportPayload(
+                    marketPayload,
+                    "Using the live market feed because the full report feed is temporarily unavailable. Sector and broker extras may be omitted."
+                )
+            }, onError = { marketError ->
+                state.innerHTML = ""
+                state.appendChild(intelligenceNote(
+                    "Market report unavailable. Command Center: " + commandCenterError + " · Market feed: " + marketError,
+                    "down"
+                ))
+            })
         })
     }
 
     val refresh = actionButton("Refresh report", "secondary", "refresh") {
-        Http.get("/api/command-center", ttlMs = 0.0, force = true, timeoutMs = 60_000, onData = { payload ->
-            renderReportPayload(payload)
-        }, onError = { message ->
-            state.innerHTML = ""
-            state.appendChild(intelligenceNote("Market report unavailable: " + message, "down"))
-        })
+        loadReportFeed(true)
     }
     actions.appendChild(refresh)
     previewCard.appendChild(actions)
@@ -689,11 +710,6 @@ fun dailyMarketReportScreen(): HTMLElement {
     note.appendChild(el("p", "muted small", "Advancing/unchanged/declining and the mood score are shown only when the backend confirms a complete market-breadth triplet. Partial live quote coverage is labelled unavailable instead of being presented as the whole market. The report refreshes from the latest market feed when opened or when you tap Refresh."))
     body.appendChild(note)
 
-    Http.get("/api/command-center", ttlMs = 30_000.0, timeoutMs = 60_000, onData = { payload ->
-        renderReportPayload(payload)
-    }, onError = { message ->
-        state.innerHTML = ""
-        state.appendChild(intelligenceNote("Market report unavailable: " + message, "down"))
-    })
+    loadReportFeed(false)
     return root
 }
