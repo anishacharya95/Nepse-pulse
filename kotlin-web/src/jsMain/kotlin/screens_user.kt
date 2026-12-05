@@ -524,6 +524,101 @@ fun eventsScreen(kind: String): HTMLElement {
         } else {
             Regex("\\b(dividend|bonus|right|book close|book closure|corporate action|agm|egm|annual general|extraordinary general|merger|acquisition|split|share issuance|cash dividend|share register)\\b", RegexOption.IGNORE_CASE)
         }
+        if (ipo) {
+            Http.get("/api/ipo", ttlMs = 300_000.0, force = force, timeoutMs = 25_000, onData = { payload ->
+                checkedAt = js("new Date()").toLocaleTimeString() as String
+                host.innerHTML = ""
+                val wrap = el("div", "events")
+                val issues = rowsOf(payload?.data)
+                val toolbar = card("toolbar-card")
+                val row = el("div", "toolbar")
+                val input = field("Filter by company or issue type", "search", query)
+                var renderIpoList: () -> Unit = { }
+                input.addEventListener("input", {
+                    query = input.value
+                    renderIpoList()
+                })
+                row.appendChild(input)
+                row.appendChild(actionButton("Reload", "ghost", "refresh") { paint(true) })
+                toolbar.appendChild(row)
+                val source = text(pick(payload, "source")) ?: "CDSC current issue feed"
+                toolbar.appendChild(el(
+                    "p",
+                    "muted small",
+                    integer(issues.size.toDouble()) + " current/upcoming issues · " + source + " · checked " + checkedAt
+                ))
+                wrap.appendChild(toolbar)
+                val listHost = el("div", "event-list")
+                wrap.appendChild(listHost)
+
+                renderIpoList = {
+                    listHost.innerHTML = ""
+                    val filtered = issues.filter { issue ->
+                        val searchable = listOfNotNull(
+                            text(pick(issue, "company", "title")),
+                            text(pick(issue, "issueType", "reservedFor")),
+                            text(pick(issue, "issueManager")),
+                            text(pick(issue, "detail"))
+                        ).joinToString(" ")
+                        query.isBlank() || searchable.contains(query, true)
+                    }
+                    if (filtered.isEmpty()) {
+                        val message = if (issues.isEmpty()) {
+                            text(pick(payload, "message")) ?: "CDSC currently reports no open or upcoming public issues."
+                        } else {
+                            "No issues match your filter."
+                        }
+                        listHost.appendChild(emptyState(
+                            if (issues.isEmpty()) "No open or upcoming IPOs listed" else "No matching IPOs",
+                            message
+                        ))
+                    } else {
+                        for (issue in filtered.take(80)) {
+                            val company = text(pick(issue, "company", "title")) ?: "Public issue"
+                            val issueType = text(pick(issue, "issueType")) ?: "IPO"
+                            val detail = text(pick(issue, "detail")) ?: issueType
+                            val status = text(pick(issue, "status")) ?: "Announcement"
+                            val units = text(pick(issue, "units")) ?: "—"
+                            val manager = text(pick(issue, "issueManager")) ?: "—"
+                            val openDate = text(pick(issue, "openDate", "date")) ?: ""
+                            val closeDate = text(pick(issue, "closeDate")) ?: ""
+                            val applications = text(pick(issue, "applications")) ?: "—"
+                            val appliedUnits = text(pick(issue, "appliedUnits")) ?: "—"
+
+                            val cardNode = card("event-card")
+                            val head = el("div", "event-head")
+                            val copy = el("div")
+                            copy.appendChild(el("div", "event-title", company))
+                            copy.appendChild(el("p", "event-detail", detail))
+                            head.appendChild(copy)
+                            val side = el("div", "event-side")
+                            side.appendChild(badge(status, if (status.equals("Open", true)) "live" else "neutral"))
+                            side.appendChild(el("span", "event-date", text(pick(issue, "dateRange")) ?: ""))
+                            head.appendChild(side)
+                            cardNode.appendChild(head)
+
+                            val stats = el("div", "grid-3")
+                            stats.appendChild(pair("Issue type", issueType))
+                            stats.appendChild(pair("Units", units))
+                            stats.appendChild(pair("Issue manager", manager))
+                            stats.appendChild(pair("Opens", if (openDate.isNotBlank()) shortDate(openDate) else "—"))
+                            stats.appendChild(pair("Closes", if (closeDate.isNotBlank()) shortDate(closeDate) else "—"))
+                            stats.appendChild(pair("Applications", applications))
+                            stats.appendChild(pair("Applied units", appliedUnits))
+                            cardNode.appendChild(stats)
+                            listHost.appendChild(cardNode)
+                        }
+                    }
+                }
+                renderIpoList()
+                body.appendChild(wrap)
+            }, onError = { message ->
+                host.innerHTML = ""
+                host.appendChild(emptyState("IPO data unavailable", message))
+            })
+            return
+        }
+
         loadFeed(listOf(
             "/api/production/events" to "Events",
             "/api/production/notices" to "Notices",
