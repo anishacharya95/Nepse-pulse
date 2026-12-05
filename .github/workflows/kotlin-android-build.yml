@@ -4,7 +4,7 @@ on:
   push:
     branches: [kotlin-migration]
     paths:
-      - "kotlin-web/src/jsMain/kotlin/screens_market.kt"
+      - "kotlin-web/src/jsMain/kotlin/**"
   workflow_dispatch:
 
 permissions:
