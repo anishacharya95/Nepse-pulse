@@ -463,7 +463,6 @@ fun render() {
         "compare" -> comparisonScreen()
         "sectors" -> sectorsScreen()
         "structure" -> marketStructureScreen()
-        "report" -> reportScreen()
         "traders" -> tradersScreen()
         "portfolio" -> portfolioScreen()
         "watchlist" -> watchlistScreen()
