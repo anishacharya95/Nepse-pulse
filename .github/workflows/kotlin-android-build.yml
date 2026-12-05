@@ -44,7 +44,7 @@ jobs:
 
       - name: Compile Kotlin/JS production app
         working-directory: kotlin-web
-        run: bash -c 'set -o pipefail; gradle jsBrowserProductionWebpack --no-daemon 2>&1 | tail -n 120'
+        run: bash -c 'set -o pipefail; gradle jsBrowserProductionWebpack --no-daemon 2>&1 | grep -iE "error|exception|cannot|unresolved|unresolved reference|conflicting|overload" | head -n 60'
 
       - name: Package compiled app into native Kotlin Android assets
         shell: bash
