@@ -531,6 +531,7 @@ fun dashboardScreen(): HTMLElement {
             if (breadth.first == null || breadth.second == null || breadth.third == null) {
                 side.appendChild(el("p", "muted small", "Breadth is unavailable: the provider has not supplied enough current price-change data to classify securities."))
             } else if (!breadthComplete) {
+                // Keep the fallback arithmetic null-safe across Kotlin module boundaries.
                 val covered = num(pick(payload, "breadthCovered"))?.toInt()
                     ?: ((breadth.first ?: 0) + (breadth.second ?: 0) + (breadth.third ?: 0))
                 val note = if (breadthSource == "yonepse-fallback")
