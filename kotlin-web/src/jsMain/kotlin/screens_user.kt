@@ -723,14 +723,6 @@ fun eventsScreen(kind: String): HTMLElement {
                             side.appendChild(el("span", "event-date", if (item.date.isNotBlank()) shortDate(item.date) else "Date not provided"))
                     head.appendChild(side)
                     cardNode.appendChild(head)
-                    val sourceUrl = item.url.trim()
-                    if (sourceUrl.startsWith("https://", true)) {
-                        val sourceLink = el("a", "official-source-link", "Open original disclosure ↗")
-                        sourceLink.setAttribute("href", sourceUrl)
-                        sourceLink.setAttribute("target", "_blank")
-                        sourceLink.setAttribute("rel", "noopener noreferrer")
-                        cardNode.appendChild(sourceLink)
-                    }
                     listHost.appendChild(cardNode)
                 }
             }
