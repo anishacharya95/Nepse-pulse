@@ -644,10 +644,19 @@ fun loadSectors(onDone: (List<dynamic>) -> Unit = {}) {
     Http.get("/api/sectors", ttlMs = 180_000.0, onData = { payload ->
         val rows = rowsOf(payload?.data)
         if (rows.isNotEmpty()) {
-            Ctx.sectors = rows
+            // The provider can include both a constituent sector (e.g. Commercial
+            // Bank) and its legacy NEPSE sub-index alias (e.g. Banking SubIndex).
+            // Keep the sector-level entry and omit duplicate index-named aliases
+            // from every sector view, chart selector and sector-name lookup.
+            val sectorRows = rows.filter { row ->
+                val name = (text(pick(row, "sector", "name", "index")) ?: "").trim()
+                val normalized = name.lowercase()
+                !normalized.endsWith("index") && !normalized.endsWith("subindex")
+            }
+            Ctx.sectors = sectorRows
             Ctx.sectorsAt = nowMs()
             val names = HashMap<Int, String>()
-            for (row in rows) {
+            for (row in sectorRows) {
                 val id = num(pick(row, "indexId", "id"))?.toInt() ?: continue
                 val name = text(pick(row, "sector", "name", "index")) ?: continue
                 names[id] = name
