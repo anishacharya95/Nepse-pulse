@@ -1,7 +1,9 @@
 package com.nepsepulse.app
 
+import android.Manifest
 import android.app.Activity
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -77,6 +79,18 @@ class MainActivity : Activity() {
                 } catch (_: Exception) {
                 }
             }
+        }
+
+        @JavascriptInterface
+        fun requestNewsNotificationPermission(): String {
+            if (Build.VERSION.SDK_INT < 33) return "granted"
+            if (checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) {
+                return "granted"
+            }
+            runOnUiThread {
+                requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 7301)
+            }
+            return "requested"
         }
 
         @JavascriptInterface
