@@ -1232,6 +1232,7 @@ fun sectorsScreen(): HTMLElement {
             detailHost.innerHTML = ""
             detailHost.appendChild(emptyState("Select a sector", "Tap any sector tile to review its constituents and breadth."))
         }))
+        panel.appendChild(actionButton("Open sector chart", "secondary", "chart") { openSectorChart(name) })
         detailHost.appendChild(panel)
         val loader = el("div")
         loader.appendChild(skeleton(120))
