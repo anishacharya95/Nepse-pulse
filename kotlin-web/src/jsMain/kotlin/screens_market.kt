@@ -325,6 +325,7 @@ fun flowCard(
         val symbolCell = el("div", "symbol-cell tone-" + quote.tone)
         symbolCell.appendChild(el("strong", "", quote.symbol))
         symbolCell.appendChild(el("small", "", quote.name.take(34)))
+        attachStockSparkline(symbolCell, quote.symbol)
         table.row(listOf(
             symbolCell,
             el("div", "mono tone-" + quote.tone, price(quote.ltp)),
@@ -352,6 +353,7 @@ fun openFlowList(title: String, metricHeader: String, rows: List<FlowRow>) {
                 val symbolCell = el("div", "symbol-cell tone-" + quote.tone)
                 symbolCell.appendChild(el("strong", "", quote.symbol))
                 symbolCell.appendChild(el("small", "", quote.name.take(40)))
+                attachStockSparkline(symbolCell, quote.symbol)
                 table.row(listOf(
                     symbolCell,
                     el("div", "mono tone-" + quote.tone, price(quote.ltp)),
@@ -740,7 +742,7 @@ fun dashboardScreen(): HTMLElement {
                         run {
                             val identity = el("div", "symbol-cell tone-" + quote.tone)
                             identity.appendChild(el("strong", "", quote.symbol))
-                            identity.appendChild(stockMiniSparkline(quote.symbol, quote.ltp, quote.tone))
+                            attachStockSparkline(identity, quote.symbol)
                             identity
                         },
                         el("div", "", rupees(quote.turnover)),
