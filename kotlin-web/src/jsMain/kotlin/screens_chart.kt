@@ -58,7 +58,7 @@ private fun sectorRangePoints(points: List<SectorChartPoint>, range: String): Li
     if (points.isEmpty() || range == "ALL") return points
     val days = when (range) { "1W" -> 7; "1M" -> 31; "3M" -> 93; "6M" -> 186; else -> 366 }
     val filtered = points.filter { it.time >= nowMs() - days * 86_400_000.0 }
-    return if (filtered.size >= 2) filtered else points.takeLast(minOf(points.size, 2))
+    return filtered
 }
 fun openSectorChart(name: String) { sectorChartSeed = name; currentSymbol = ""; go("charts") }
 
