@@ -743,7 +743,7 @@ fun multiLineChart(
 private fun sectorChartDate(ms: Double): String {
     val date = js("new Date")(ms)
     val year = date.getFullYear().toString()
-    val month = (date.getMonth() as Int + 1).toString().padStart(2, '0')
+    val month = (date.getMonth().toString().toInt() + 1).toString().padStart(2, '0')
     val day = date.getDate().toString().padStart(2, '0')
     return year + "-" + month + "-" + day
 }
