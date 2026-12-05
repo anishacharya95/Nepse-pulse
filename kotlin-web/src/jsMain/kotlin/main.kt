@@ -142,9 +142,9 @@ private fun buildTopbar(): HTMLElement {
         results.style.display = "block"
         for (quote in items) {
             val row = el("button", "search-result")
-            row.appendChild(el("span", "search-symbol", quote.symbol))
+            row.appendChild(el("span", "search-symbol tone-" + quote.tone, quote.symbol))
             row.appendChild(el("span", "search-name", quote.name))
-            row.appendChild(el("span", "search-price", price(quote.ltp)))
+            row.appendChild(el("span", "search-price tone-" + quote.tone, price(quote.ltp)))
             row.onClick { choose(quote.symbol) }
             results.appendChild(row)
         }
