@@ -51,6 +51,7 @@ fun registerRefresh(hook: () -> Unit) {
 
 fun applyThemeToBody() {
     Theme.apply()
+    UserTextColor.apply()
     val button = document.getElementById("theme-toggle") as? HTMLElement
     if (button != null) {
         button.innerHTML = ""
