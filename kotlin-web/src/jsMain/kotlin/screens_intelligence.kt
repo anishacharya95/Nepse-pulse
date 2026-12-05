@@ -347,7 +347,7 @@ private fun reportData(payload: dynamic, indexBars: List<Bar> = emptyList()): Da
     )
 }
 
-private fun drawDailyReport(data: DailyReportData): String? {
+private fun drawDailyReport(data: DailyReportData, logo: dynamic = null): String? {
     return try {
         val canvas = document.createElement("canvas").asDynamic()
         canvas.width = 1080
@@ -363,9 +363,12 @@ private fun drawDailyReport(data: DailyReportData): String? {
 
         ctx.fillStyle = "#35d6b2"
         ctx.fillRect(64, 64, 9, 68)
+        if (logo != null) {
+            try { ctx.drawImage(logo, 88, 54, 76, 76) } catch (_: Throwable) { }
+        }
         ctx.fillStyle = "#f2f7ff"
         ctx.font = "bold 34px Arial"
-        ctx.fillText("NEPSE PULSE", 96, 94)
+        ctx.fillText("NEPSE PULSE", 184, 94)
         ctx.fillStyle = "#8da4bd"
         ctx.font = "20px Arial"
         ctx.fillText("DAILY MARKET REPORT  ·  " + data.date, 96, 128)
@@ -519,6 +522,10 @@ fun dailyMarketReportScreen(): HTMLElement {
     val state = el("div", "report-state")
     state.appendChild(loadingState("Building today's market report…"))
     previewCard.appendChild(state)
+    // Load the exact packaged brand asset and stamp it into the exported PNG.
+    val reportLogo = document.createElement("img").asDynamic()
+    reportLogo.crossOrigin = "anonymous"
+    reportLogo.src = window.location.href.substringBefore("#").trimEnd('/') + "/nepse-pulse-exact-icon.png"
     val image = el("img", "daily-report-image")
     image.setAttribute("alt", "Generated NEPSE Pulse daily market report")
     image.style.display = "none"
@@ -527,25 +534,38 @@ fun dailyMarketReportScreen(): HTMLElement {
     val download = actionButton("Download PNG", "primary", "download") {}
     download.asDynamic().disabled = true
     actions.appendChild(download)
+    fun renderReportData(data: DailyReportData) {
+        val png = drawDailyReport(data, if (reportLogo.complete == true) reportLogo else null)
+        state.innerHTML = ""
+        if (png == null) {
+            state.appendChild(intelligenceNote("The report image could not be generated on this device.", "down"))
+        } else {
+            image.asDynamic().src = png
+            image.style.display = "block"
+            download.asDynamic().disabled = false
+            download.onClick {
+                val anchor = document.createElement("a").asDynamic()
+                anchor.href = png
+                anchor.download = "nepse-pulse-daily-report.png"
+                anchor.click()
+            }
+            state.appendChild(intelligenceNote("PNG ready · " + data.date + " · " + data.moodLabel, "neutral"))
+        }
+    }
+
+    fun renderReportPayload(payload: dynamic) {
+        // Technical indicators are calculated from the same NEPSE index history
+        // endpoint used by charts; if history is unavailable, market report still renders.
+        Http.get("/api/history?index=58", ttlMs = 300_000.0, timeoutMs = 35_000, onData = { history ->
+            renderReportData(reportData(payload, parseBars(history)))
+        }, onError = {
+            renderReportData(reportData(payload))
+        })
+    }
+
     val refresh = actionButton("Refresh report", "secondary", "refresh") {
         Http.get("/api/command-center", ttlMs = 0.0, force = true, timeoutMs = 60_000, onData = { payload ->
-            val data = reportData(payload)
-            val png = drawDailyReport(data)
-            state.innerHTML = ""
-            if (png == null) {
-                state.appendChild(intelligenceNote("The report image could not be generated on this device.", "down"))
-            } else {
-                image.asDynamic().src = png
-                image.style.display = "block"
-                download.asDynamic().disabled = false
-                download.onClick {
-                    val anchor = document.createElement("a").asDynamic()
-                    anchor.href = png
-                    anchor.download = "nepse-pulse-daily-report.png"
-                    anchor.click()
-                }
-                state.appendChild(intelligenceNote("PNG ready · " + data.date + " · " + data.moodLabel, "neutral"))
-            }
+            renderReportPayload(payload)
         }, onError = { message ->
             state.innerHTML = ""
             state.appendChild(intelligenceNote("Market report unavailable: " + message, "down"))
@@ -561,23 +581,7 @@ fun dailyMarketReportScreen(): HTMLElement {
     body.appendChild(note)
 
     Http.get("/api/command-center", ttlMs = 30_000.0, timeoutMs = 60_000, onData = { payload ->
-        val data = reportData(payload)
-        val png = drawDailyReport(data)
-        state.innerHTML = ""
-        if (png == null) {
-            state.appendChild(intelligenceNote("Could not create the PNG on this device.", "down"))
-        } else {
-            image.asDynamic().src = png
-            image.style.display = "block"
-            download.asDynamic().disabled = false
-            download.onClick {
-                val anchor = document.createElement("a").asDynamic()
-                anchor.href = png
-                anchor.download = "nepse-pulse-daily-report.png"
-                anchor.click()
-            }
-            state.appendChild(intelligenceNote("PNG generated automatically · " + data.date + " · " + data.moodLabel, "neutral"))
-        }
+        renderReportPayload(payload)
     }, onError = { message ->
         state.innerHTML = ""
         state.appendChild(intelligenceNote("Market report unavailable: " + message, "down"))
