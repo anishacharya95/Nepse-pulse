@@ -333,7 +333,7 @@ fun openFlowList(title: String, metricHeader: String, rows: List<FlowRow>) {
 
 // ---------------------------------------------------------------- news feed
 
-data class FeedItem(val title: String, val detail: String, val date: String, val source: String)
+data class FeedItem(val title: String, val detail: String, val date: String, val source: String, val url: String = "")
 
 fun feedItemsFrom(payload: dynamic, source: String): List<FeedItem> {
     val out = ArrayList<FeedItem>()
@@ -357,7 +357,8 @@ fun feedItemsFrom(payload: dynamic, source: String): List<FeedItem> {
             row, "publishedDate", "announcementDate", "date", "eventDate", "bookCloseDate",
             "openingDate", "createdAt", "updatedAt", "businessDate"
         )) ?: ""
-        out.add(FeedItem(title, detail, date, source))
+        val url = text(pick(row, "url", "link", "sourceUrl", "documentUrl", "noticeUrl", "attachmentUrl")) ?: ""
+        out.add(FeedItem(title, detail, date, source, url))
     }
     return out
 }
