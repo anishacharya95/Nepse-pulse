@@ -1520,3 +1520,4 @@ fun marketStructureScreen(): HTMLElement {
     registerRefresh { }
     return root
 }
+// Build trigger: keep native Android verification in sync with Kotlin chart, replay, report and market screens.
