@@ -8,3 +8,13 @@ kotlin-web/.gradle/
 kotlin-web/build/web-preview/
 artifacts/
 .buildtools/
+
+# Android build outputs and generated packages
+android-app/.gradle/
+android-app/build/
+android-app/app/build/
+android-app/local.properties
+android-app/app/src/main/assets/
+dist/
+*.jks
+*.keystore

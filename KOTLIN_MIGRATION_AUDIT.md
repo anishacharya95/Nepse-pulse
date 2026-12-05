@@ -125,3 +125,126 @@ The Render service currently returns 404/500 (and missing CORS headers) for `/ap
 - Complete OAuth/OTP/reset verification with real provider accounts. The Supabase redirect allow-list must include the production web origin and `com.nepsepulse.app://login-callback`.
 - Fix or replace the provider notice/event endpoints on Render so corporate actions and IPO data can populate.
 - Decide whether to publish the Kotlin/JS build as the main web experience; `main` still serves the legacy single-page app.
+
+> Sections 1, 6 and 7 above describe the state before the native cutover. The
+> Capacitor container has since been replaced by the native `android-app` module
+> (commit `2f886f3`); section 8 records the audit performed after that change.
+
+---
+
+# 8. Market data, UI, size and AdMob audit (2026-12-05)
+
+App version `1.2` / versionCode `12`.
+
+## 8.1 Why the APK shrank from ~8 MB to ~3 MB
+
+Measured on this machine with SDK 36, same assets, same R8 configuration:
+
+| Build | Release APK | Contains AdMob? |
+| --- | --- | --- |
+| Capacitor pipeline (audited earlier, `NEPSE-Pulse-Kotlin-Android`) | 5.4 MB (AAB 7.8 MB) | yes (`@capacitor-community/admob`) |
+| Native project at commit `31f5fbe` (before this change) | **2.24 MB** | **no** |
+| Native project after this change | **4.16 MB** (AAB 5.76 MB) | yes (`play-services-ads`) |
+
+The ~3 MB build was the native cutover, and it was not an optimisation:
+
+- The Capacitor 7 runtime and its `app`/`browser`/`admob` bridges (~1.5–2 MB) stopped
+  being packaged.
+- **Google Mobile Ads left with it.** `android-app/app/build.gradle.kts` had no
+  `play-services-ads` dependency, the manifest had no
+  `com.google.android.gms.ads.APPLICATION_ID`, and `MainActivity` had no `AdView`.
+  The only ad code was `kotlin-web/.../np-admob-banner.js`, which needs the
+  Capacitor plugin and therefore did nothing. Restoring AdMob is the +1.92 MB
+  difference measured above.
+- The 3.8 MB legacy asset tree (`index.html` 1.63 MB, `diagnostic.html` 0.74 MB,
+  splash/icon artwork) was replaced by the 0.65 MB Kotlin/JS client, which is a
+  real optimisation and is kept.
+
+Nothing was padded to make the APK larger, and R8/resource shrinking stays enabled.
+
+## 8.2 NEPSE index chart direction
+
+`parseBars()` preserved provider order and `areaChart()`/`candleChart()` drew it
+as received. Intraday snapshots are commonly newest-first, so a falling session
+was plotted from its lowest (newest) point to its highest (oldest) point — a
+rising line. `normalizeBars()` now drops invalid timestamps/closes, sorts strictly
+by time and collapses duplicate timestamps; both chart types and `parseBars()`
+use it. The dashboard colour is pinned to the index's official change versus its
+previous close (already added in `5a66daf`), so sign, percentage, line and fill
+agree. Unchanged direction now uses the blue `--flat` token instead of muted grey,
+and a forced refresh also bypasses the 60 s intraday cache (`loadIntraday(force)`),
+so a new index value can no longer be drawn over an older chart.
+
+## 8.3 One colour system
+
+`Move { UP, DOWN, FLAT, UNKNOWN }` + `toneFor()` in `core.kt` derive direction only
+from current price versus previous close; `Quote.tone`, `Quote.move` and
+`Quote.changePercent` expose that single result. Previously `toneOf(null)` returned
+`"neutral"`, a class that does not exist in the stylesheet. Green/red/**blue** are
+now defined once (`--up`, `--down`, `--flat`, light and dark), with a muted
+`--unknown` state when no baseline exists. Applied to dashboard movers, turnover
+leaders, market overview, watchlist, Stock X-Ray, screener and the quant rail.
+
+## 8.4 Percentage for every stock
+
+`percent()` renders **N/A** instead of `—` for a missing value. `Quote.previousClose`
+falls back to `LTP − point change` (rejecting a zero/negative baseline), so a feed
+that omits the previous close still yields a real percentage instead of a blank or
+a fabricated `0.00%`. Duplicate provider rows are collapsed to the row with a
+verified price pair, so breadth and page listings stay consistent.
+
+## 8.5 UI corrections
+
+- `.table { min-width: 620px }` forced every table into a horizontal scroll box,
+  clipping the Turnover leaders heading and values in the narrow dashboard column.
+  Tables now shrink to their card (text clips with an ellipsis, numeric columns stay
+  nowrap) and only the six-column Market overview uses `.table-wide` to scroll.
+- Chart timers (4 s redraw, 700 ms resize poll) now stop when their canvas leaves
+  the DOM instead of keeping detached charts alive after navigation.
+- The activity keeps `singleTask` and now also declares `configChanges`, so rotation
+  no longer recreates the WebView and reloads the page.
+
+## 8.6 AdMob integration
+
+Added natively, using only IDs that already exist in this repository:
+
+- App ID: debug `ca-app-pub-3940256099942544~3347511713` (Google test), release
+  `ca-app-pub-1565800134063497~9972330494`, via `manifestPlaceholders`.
+- Banner unit: debug `.../6300978111` (Google test), release
+  `ca-app-pub-1565800134063497/8028868444`, via `BuildConfig`.
+- One anchored adaptive banner in its own strip below the WebView: it never covers
+  the index, charts, tables, navigation or any tappable content.
+- Consent through the UMP SDK (`requestConsentInfoUpdate` →
+  `loadAndShowConsentFormIfRequired`); no request is made when `canRequestAds()`
+  is false.
+- Failure collapses the strip to zero height and retries at most three times,
+  60 s apart; the retry is cancelled in `onDestroy`, and the banner is paused,
+  resumed and destroyed with the activity. Market data never waits for an ad.
+- No interstitials or app-open ads: the repository's interstitial/app-open unit IDs
+  stay in CI only, per the "no ad after every navigation" requirement.
+- Verified in the built artifacts: the release APK contains only the production
+  app ID and production banner unit; the debug APK contains only test IDs.
+
+AdMob account/app approval status cannot be verified from this environment.
+
+## 8.7 Tests and builds
+
+- `gradle jsNodeTest` — 16/16 pass (`kotlin-web/src/jsTest/kotlin/MarketMathTest.kt`):
+  advancing/declining/unchanged direction, -16.17 / -0.62 % index arithmetic,
+  percentage from LTP and previous close, percentage derived when the provider omits
+  it, previous close reconstructed from point change, missing previous close → N/A,
+  zero previous close guarded, NaN/∞ rejected, chronological ordering, duplicate
+  timestamps collapsed, invalid timestamps dropped, a newest-first declining series
+  descends after ordering, an advancing series ascends, card/watchlist agreement.
+- `gradle jsBrowserProductionWebpack` — passes (337 KB bundle).
+- `gradle assembleDebug assembleRelease bundleRelease` — passes.
+- `apksigner verify` — passes on the locally signed release APK.
+- Not run: an emulator/device, so launch, banner rendering and the consent form are
+  unverified on screen; OAuth/OTP still need real provider accounts.
+
+## 8.8 Output artifacts (build outputs, not committed)
+
+`dist/NEPSE-Pulse-1.2-debug.apk` (test ads), `dist/NEPSE-Pulse-1.2-release-unsigned.apk`,
+`dist/NEPSE-Pulse-1.2-release-localtest-signed.apk` (signed with a local test key for
+installation only — not a Play upload key) and `dist/NEPSE-Pulse-1.2-release.aab`
+(unsigned; CI signs it with the repository secrets).

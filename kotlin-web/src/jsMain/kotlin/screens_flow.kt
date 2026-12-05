@@ -394,7 +394,7 @@ fun quantScreen(): HTMLElement {
                 val tile = el("button", "symbol-tile")
                 tile.appendChild(el("span", "symbol-tile-name", symbol))
                 tile.appendChild(el("span", "symbol-tile-price", price(quote?.ltp)))
-                tile.appendChild(el("span", "symbol-tile-change " + toneClass(quote?.pct), percent(quote?.pct)))
+                tile.appendChild(el("span", "symbol-tile-change " + (quote?.tone ?: "unknown"), percent(quote?.changePercent)))
                 tile.onClick { openSymbol(symbol) }
                 rail.appendChild(tile)
             }

@@ -10,11 +10,16 @@ repositories {
 kotlin {
     js {
         browser()
+        // Node is used only to run the market-math unit tests (gradle jsNodeTest).
+        nodejs()
         binaries.executable()
     }
     sourceSets {
         jsMain.dependencies {
             // Browser APIs are accessed through Kotlin/JS interop.
+        }
+        jsTest.dependencies {
+            implementation(kotlin("test"))
         }
     }
 }

@@ -25,6 +25,9 @@
   --up-soft: rgba(34, 197, 139, 0.13);
   --down: #f4566d;
   --down-soft: rgba(244, 86, 109, 0.13);
+  /* Unchanged market direction is blue, never muted grey. */
+  --flat: #4f9cf9;
+  --flat-soft: rgba(79, 156, 249, 0.14);
   --warn: #f5b544;
   --on-accent: #04121f;
 
@@ -56,6 +59,8 @@
   --up-soft: rgba(14, 159, 110, 0.1);
   --down: #d92d4b;
   --down-soft: rgba(217, 45, 75, 0.09);
+  --flat: #2563eb;
+  --flat-soft: rgba(37, 99, 235, 0.1);
   --warn: #b7791f;
   --on-accent: #ffffff;
   --shadow: 0 18px 44px rgba(15, 32, 56, 0.1);
@@ -109,10 +114,12 @@ h3 { font-size: 14px; margin: 0; }
 .mono, .num { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
 .up { color: var(--up) !important; }
 .down { color: var(--down) !important; }
-.flat { color: var(--muted) !important; }
+.flat { color: var(--flat) !important; }
 .tone-up { color: var(--up); }
 .tone-down { color: var(--down); }
-.tone-flat { color: var(--muted); }
+.tone-flat { color: var(--flat); }
+/* No verified previous close: muted, never green/red/blue. */
+.tone-unknown { color: var(--muted); }
 .muted { color: var(--muted); }
 .small { font-size: 11.5px; }
 .icon { display: inline-grid; place-items: center; flex: 0 0 auto; }
@@ -545,7 +552,7 @@ h3 { font-size: 14px; margin: 0; }
 
 .breadth-bar { display: flex; height: 7px; border-radius: 999px; overflow: hidden; background: var(--surface-3); }
 .breadth-up { background: var(--up); }
-.breadth-flat { background: var(--muted); opacity: 0.45; }
+.breadth-flat { background: var(--flat); opacity: 0.55; }
 .breadth-down { background: var(--down); }
 .breadth-legend { display: flex; justify-content: space-between; gap: 6px; margin-top: 7px; font-size: 9.5px; color: var(--muted); }
 .breadth-legend .up { color: var(--up); }
@@ -585,7 +592,7 @@ h3 { font-size: 14px; margin: 0; }
 .mover-change { font-family: var(--font-mono); font-size: 11px; min-width: 58px; text-align: right; }
 .mover-change.up { color: var(--up) !important; }
 .mover-change.down { color: var(--down) !important; }
-.mover-change.flat { color: var(--muted) !important; }
+.mover-change.flat { color: var(--flat) !important; }
 
 .news-card { display: flex; flex-direction: column; }
 .news-body { display: flex; flex-direction: column; gap: 2px; }
@@ -627,7 +634,11 @@ h3 { font-size: 14px; margin: 0; }
 
 .table-card { padding: 6px; overflow: hidden; }
 .table-wrap { overflow-x: auto; border-radius: 11px; }
-.table { min-width: 620px; }
+/* Tables shrink to their card; only genuinely wide tables declare a minimum
+   and scroll. A global 620px minimum clipped the Turnover leaders heading
+   and values inside the narrow dashboard column. */
+.table { min-width: 0; }
+.table.table-wide { min-width: 640px; }
 .tr {
   display: flex;
   align-items: center;
@@ -654,8 +665,8 @@ h3 { font-size: 14px; margin: 0; }
 .tr.clickable { cursor: pointer; border-radius: 8px; transition: background 0.13s ease; }
 .tr.clickable:hover { background: var(--surface-3); }
 .tr.clickable:focus-visible { outline: 2px solid var(--accent-2); outline-offset: -2px; }
-.td { flex: 1 1 0; min-width: 0; font-size: 11.5px; color: var(--text-2); }
-.td:first-child { flex: 1.9 1 0; }
+.td { flex: 1 1 0; min-width: 0; font-size: 11.5px; color: var(--text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.td:first-child { flex: 1.45 1 0; }
 .td.num { text-align: right; font-variant-numeric: tabular-nums; }
 .tbody .tr .td:first-child { color: var(--text); }
 .symbol-cell { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
@@ -883,7 +894,7 @@ h3 { font-size: 14px; margin: 0; }
 .dispersion-marker { position: absolute; top: -3px; width: 11px; height: 11px; border-radius: 50%; margin-left: -5px; }
 .dispersion-marker.up { background: var(--up); }
 .dispersion-marker.down { background: var(--down); }
-.dispersion-marker.flat { background: var(--muted); }
+.dispersion-marker.flat { background: var(--flat); }
 .dispersion-value { font-family: var(--font-mono); font-size: 10.5px; text-align: right; }
 
 .scan-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(186px, 1fr)); gap: 9px; margin-bottom: 16px; }

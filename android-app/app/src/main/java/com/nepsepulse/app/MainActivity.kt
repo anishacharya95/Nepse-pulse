@@ -5,17 +5,38 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.util.Log
+import android.view.View
 import android.view.ViewGroup
+import android.widget.FrameLayout
+import android.widget.LinearLayout
 import android.webkit.JavascriptInterface
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import com.google.android.gms.ads.AdListener
+import com.google.android.gms.ads.AdRequest
+import com.google.android.gms.ads.AdSize
+import com.google.android.gms.ads.AdView
+import com.google.android.gms.ads.LoadAdError
+import com.google.android.gms.ads.MobileAds
+import com.google.android.ump.ConsentRequestParameters
+import com.google.android.ump.UserMessagingPlatform
 
 class MainActivity : Activity() {
 
     private lateinit var webView: WebView
+    private lateinit var rootLayout: LinearLayout
+    private lateinit var adContainer: FrameLayout
+
+    private var banner: AdView? = null
+    private var bannerRequested = false
+    private var bannerAttempts = 0
+    private val retryHandler = Handler(Looper.getMainLooper())
 
     // A deep link can launch a cold process before the WebView has loaded the
     // Kotlin app, so it is queued until onPageFinished.
@@ -130,13 +151,27 @@ class MainActivity : Activity() {
 
         webView.webChromeClient = WebChromeClient()
 
-        setContentView(
-            webView,
-            ViewGroup.LayoutParams(
+        // The ad lives in its own strip below the WebView, never over the page,
+        // so it cannot cover the NEPSE index, charts, controls or navigation and
+        // cannot be tapped by accident while scrolling.
+        rootLayout = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(0xFF070D16.toInt())
+        }
+        adContainer = FrameLayout(this).apply {
+            layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.MATCH_PARENT
+                ViewGroup.LayoutParams.WRAP_CONTENT
             )
+            setBackgroundColor(0xFF0D1726.toInt())
+            visibility = View.GONE
+        }
+        rootLayout.addView(
+            webView,
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f)
         )
+        rootLayout.addView(adContainer)
+        setContentView(rootLayout)
 
         applySystemBarInsets()
 
@@ -146,6 +181,89 @@ class MainActivity : Activity() {
             webView.restoreState(savedInstanceState)
         }
         handleIntent(intent)
+
+        initializeAds()
+    }
+
+    // ---------------------------------------------------------------- advertising
+
+    private fun initializeAds() {
+        MobileAds.initialize(this) {
+            requestConsentThenBanner()
+        }
+    }
+
+    /**
+     * Consent is collected with Google's User Messaging Platform before any ad
+     * request. If the user cannot or does not consent, no ad is requested and the
+     * rest of the application keeps working exactly as before.
+     */
+    private fun requestConsentThenBanner() {
+        val consentInformation = UserMessagingPlatform.getConsentInformation(this)
+        val parameters = ConsentRequestParameters.Builder().build()
+
+        consentInformation.requestConsentInfoUpdate(
+            this,
+            parameters,
+            {
+                UserMessagingPlatform.loadAndShowConsentFormIfRequired(this) { formError ->
+                    if (formError != null) {
+                        Log.w(TAG, "Consent form error: " + formError.message)
+                    }
+                    if (consentInformation.canRequestAds()) {
+                        showBanner()
+                    } else {
+                        Log.i(TAG, "Ads not requested: consent unavailable")
+                    }
+                }
+            },
+            { requestError ->
+                Log.w(TAG, "Consent update failed: " + requestError.message)
+                if (consentInformation.canRequestAds()) showBanner()
+            }
+        )
+    }
+
+    private fun showBanner() {
+        if (bannerRequested || isFinishing) return
+        bannerRequested = true
+
+        val widthDp = (resources.displayMetrics.widthPixels / resources.displayMetrics.density).toInt()
+        val adSize = AdSize.getCurrentOrientationAnchoredAdaptiveBannerAdSize(this, widthDp)
+
+        val adView = AdView(this)
+        adView.adUnitId = BuildConfig.ADMOB_BANNER_UNIT_ID
+        adView.setAdSize(adSize)
+        adView.adListener = object : AdListener() {
+            override fun onAdLoaded() {
+                bannerAttempts = 0
+                adContainer.visibility = View.VISIBLE
+            }
+
+            override fun onAdFailedToLoad(error: LoadAdError) {
+                Log.w(TAG, "Banner failed to load (" + error.code + "): " + error.message)
+                // Collapse the strip completely: market data must never be pushed
+                // off screen because an ad could not be filled.
+                adContainer.visibility = View.GONE
+                scheduleBannerRetry()
+            }
+        }
+
+        banner?.destroy()
+        adContainer.removeAllViews()
+        adContainer.addView(adView)
+        banner = adView
+        adView.loadAd(AdRequest.Builder().build())
+    }
+
+    private fun scheduleBannerRetry() {
+        if (bannerAttempts >= MAX_BANNER_ATTEMPTS) return
+        bannerAttempts++
+        retryHandler.postDelayed({
+            if (!isFinishing && !isDestroyed) {
+                banner?.loadAd(AdRequest.Builder().build())
+            }
+        }, RETRY_DELAY_MS)
     }
 
     /**
@@ -168,7 +286,7 @@ class MainActivity : Activity() {
     private fun applySystemBarInsets() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.VANILLA_ICE_CREAM) return
 
-        webView.setOnApplyWindowInsetsListener { view, insets ->
+        rootLayout.setOnApplyWindowInsetsListener { view, insets ->
             val bars = insets.getInsets(
                 android.view.WindowInsets.Type.systemBars() or
                     android.view.WindowInsets.Type.displayCutout()
@@ -176,7 +294,7 @@ class MainActivity : Activity() {
             view.setPadding(bars.left, bars.top, bars.right, bars.bottom)
             insets
         }
-        webView.requestApplyInsets()
+        rootLayout.requestApplyInsets()
     }
 
     private fun jsString(value: String): String {
@@ -226,8 +344,31 @@ class MainActivity : Activity() {
         }
     }
 
+    override fun onResume() {
+        super.onResume()
+        webView.onResume()
+        banner?.resume()
+    }
+
+    override fun onPause() {
+        banner?.pause()
+        webView.onPause()
+        super.onPause()
+    }
+
     override fun onDestroy() {
+        retryHandler.removeCallbacksAndMessages(null)
+        banner?.destroy()
+        banner = null
+        adContainer.removeAllViews()
+        (webView.parent as? ViewGroup)?.removeView(webView)
         webView.destroy()
         super.onDestroy()
+    }
+
+    private companion object {
+        const val TAG = "NEPSE Pulse"
+        const val MAX_BANNER_ATTEMPTS = 3
+        const val RETRY_DELAY_MS = 60_000L
     }
 }

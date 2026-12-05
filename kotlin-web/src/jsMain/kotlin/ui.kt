@@ -349,9 +349,9 @@ class DataTable(val root: HTMLElement, private val numeric: Set<Int>) {
     }
 }
 
-fun dataTable(headers: List<String>, numeric: Set<Int> = setOf(1, 2, 3, 4)): DataTable {
+fun dataTable(headers: List<String>, numeric: Set<Int> = setOf(1, 2, 3, 4), wide: Boolean = false): DataTable {
     val wrap = el("div", "table-wrap")
-    val root = el("div", "table")
+    val root = el("div", if (wide) "table table-wide" else "table")
     wrap.appendChild(root)
     val table = DataTable(root, numeric)
     table.headers(headers)
@@ -466,9 +466,10 @@ fun candleChart(bars: List<Bar>, height: Int = 330, intraday: Boolean = false): 
     tooltip.style.display = "none"
     wrap.appendChild(tooltip)
     var hoverIndex = -1
+    val series = normalizeBars(bars)
 
     fun draw() {
-        if (bars.isEmpty()) return
+        if (series.isEmpty()) return
         val ctx = sizeCanvas(canvas, height)
         val width = ((canvas.parentElement as? HTMLElement)?.clientWidth ?: 600).toDouble()
         val left = 6.0
@@ -478,7 +479,7 @@ fun candleChart(bars: List<Bar>, height: Int = 330, intraday: Boolean = false): 
         val volumeHeight = height * 0.18
         val plotWidth = max(width - left - right, 50.0)
         val plotHeight = height - top - bottom - volumeHeight - 8.0
-        val visible = bars.takeLast(min(bars.size, 120))
+        val visible = series.takeLast(min(series.size, 120))
         val minLow = visible.minOf { it.low }
         val maxHigh = visible.maxOf { it.high }
         val pad = max((maxHigh - minLow) * 0.06, 0.01)
@@ -594,11 +595,18 @@ fun candleChart(bars: List<Bar>, height: Int = 330, intraday: Boolean = false): 
 
     window.setTimeout({ draw() }, 30)
     var lastWidth = 0.0
-    window.setInterval({
-        val width = ((canvas.parentElement as? HTMLElement)?.clientWidth ?: 0).toDouble()
-        if (abs(width - lastWidth) > 8.0 && width > 0.0) {
-            lastWidth = width
-            draw()
+    // Stop once the chart leaves the DOM: a surviving timer would keep the
+    // canvas and the whole bar list alive after navigation.
+    var resizeTimer = 0
+    resizeTimer = window.setInterval({
+        if (!canvas.isConnected) {
+            window.clearInterval(resizeTimer)
+        } else {
+            val width = ((canvas.parentElement as? HTMLElement)?.clientWidth ?: 0).toDouble()
+            if (abs(width - lastWidth) > 8.0 && width > 0.0) {
+                lastWidth = width
+                draw()
+            }
         }
     }, 700)
     return wrap
@@ -607,9 +615,12 @@ fun candleChart(bars: List<Bar>, height: Int = 330, intraday: Boolean = false): 
 fun areaChart(bars: List<Bar>, height: Int = 220, intraday: Boolean = true, trendChange: Double? = null): HTMLElement {
     val wrap = el("div", "chart")
     val canvas = mountCanvas(wrap, height)
+    // Draw the series in true chronological order regardless of the order the
+    // provider used, so a falling session can never render as a rising line.
+    val series = normalizeBars(bars)
 
     fun draw() {
-        if (bars.size < 2) return
+        if (series.size < 2) return
         val ctx = sizeCanvas(canvas, height)
         val width = ((canvas.parentElement as? HTMLElement)?.clientWidth ?: 600).toDouble()
         val left = 6.0
@@ -618,7 +629,7 @@ fun areaChart(bars: List<Bar>, height: Int = 220, intraday: Boolean = true, tren
         val bottom = 22.0
         val plotWidth = max(width - left - right, 50.0)
         val plotHeight = height - top - bottom
-        val visible = bars.takeLast(min(bars.size, 160))
+        val visible = series.takeLast(min(series.size, 160))
         val minValue = visible.minOf { it.close }
         val maxValue = visible.maxOf { it.close }
         val pad = max((maxValue - minValue) * 0.12, 0.01)
@@ -633,7 +644,8 @@ fun areaChart(bars: List<Bar>, height: Int = 220, intraday: Boolean = true, tren
         val accent = when {
             direction > 0.0000001 -> cssVar("--up", "#22c58b")
             direction < -0.0000001 -> cssVar("--down", "#f4566d")
-            else -> cssVar("--muted", "#8ba0b8")
+            // Unchanged market direction is blue, matching the stock colour rules.
+            else -> cssVar("--flat", "#4f9cf9")
         }
         drawGrid(ctx, left, top, plotWidth, plotHeight, low, high, gridColor, "10px Inter, system-ui, sans-serif")
         ctx.beginPath()
@@ -666,8 +678,13 @@ fun areaChart(bars: List<Bar>, height: Int = 220, intraday: Boolean = true, tren
     }
 
     window.setTimeout({ draw() }, 30)
-    window.setInterval({
-        if (((canvas.parentElement as? HTMLElement)?.clientWidth ?: 0) > 0) draw()
+    var redrawTimer = 0
+    redrawTimer = window.setInterval({
+        if (!canvas.isConnected) {
+            window.clearInterval(redrawTimer)
+        } else if (((canvas.parentElement as? HTMLElement)?.clientWidth ?: 0) > 0) {
+            draw()
+        }
     }, 4000)
     return wrap
 }

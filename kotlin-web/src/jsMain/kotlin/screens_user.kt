@@ -154,8 +154,8 @@ fun watchlistScreen(): HTMLElement {
             table.row(listOf(
                 el("div", "symbol-cell", symbol),
                 el("div", "mono", price(quote?.ltp)),
-                el("div", "mono tone-" + toneOf(quote?.change), changePoints(quote?.change)),
-                el("div", "mono tone-" + toneOf(quote?.pct), percent(quote?.pct)),
+                el("div", "mono tone-" + (quote?.tone ?: "unknown"), changePoints(quote?.change)),
+                el("div", "mono tone-" + (quote?.tone ?: "unknown"), percent(quote?.changePercent)),
                 el("div", "mono", integer(quote?.volume)),
                 remove
             )) { openSymbol(symbol) }

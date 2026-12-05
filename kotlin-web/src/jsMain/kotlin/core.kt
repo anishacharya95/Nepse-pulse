@@ -132,7 +132,9 @@ fun changePoints(value: Double?): String {
 }
 
 fun percent(value: Double?): String {
-    if (value == null) return "—"
+    // A percentage that cannot be calculated is reported as unavailable, never
+    // as a fabricated 0.00%.
+    if (value == null) return "N/A"
     val sign = if (value > 0) "+" else ""
     return "$sign${fixed(value, 2)}%"
 }
@@ -153,11 +155,42 @@ fun rupees(value: Double?): String = if (value == null) "—" else "Rs " + compa
 fun integer(value: Double?): String = if (value == null) "—" else groupThousands(fixed(value, 0))
 
 fun toneOf(value: Double?): String = when {
-    value == null -> "neutral"
+    // "neutral" was never a CSS class; unknown values now render in the muted
+    // "no verified previous close" style instead of inheriting a random colour.
+    value == null -> "unknown"
     value > 0 -> "up"
     value < 0 -> "down"
     else -> "flat"
 }
+
+// ---------------------------------------------------------------- market direction
+//
+// One direction calculation for the entire application: current price versus
+// previous close. Screens must never derive direction from a chart window, an
+// animation, or the colour left over from a previous render.
+
+enum class Move { UP, DOWN, FLAT, UNKNOWN }
+
+fun moveOf(current: Double?, previous: Double?): Move {
+    if (current == null || previous == null) return Move.UNKNOWN
+    if (previous <= 0.0) return Move.UNKNOWN
+    val delta = current - previous
+    return when {
+        delta > 0.0 -> Move.UP
+        delta < 0.0 -> Move.DOWN
+        else -> Move.FLAT
+    }
+}
+
+/** CSS tone token: green advancing, red declining, blue unchanged. */
+fun toneFor(move: Move): String = when (move) {
+    Move.UP -> "up"
+    Move.DOWN -> "down"
+    Move.FLAT -> "flat"
+    Move.UNKNOWN -> "unknown"
+}
+
+fun toneOfStock(current: Double?, previous: Double?): String = toneFor(moveOf(current, previous))
 
 fun clockTime(value: String?): String {
     if (value == null || value.isBlank()) return "—"
@@ -308,8 +341,40 @@ data class Quote(
     val trades: Double? = null,
     val sector: String = ""
 ) {
-    val isUp: Boolean get() = (pct ?: change ?: 0.0) > 0
-    val isDown: Boolean get() = (pct ?: change ?: 0.0) < 0
+    /**
+     * Previous close, reconstructed from LTP and the reported point change when
+     * the provider omits it. A zero/negative baseline is never treated as valid.
+     */
+    val previousClose: Double?
+        get() {
+            if (prev != null && prev > 0.0) return prev
+            val implied = if (ltp != null && change != null) ltp!! - change!! else null
+            return if (implied != null && implied > 0.0) implied else null
+        }
+
+    val changePercent: Double?
+        get() {
+            val base = previousClose
+            return if (ltp != null && base != null && base > 0.0) (ltp!! - base) / base * 100.0 else pct
+        }
+
+    /** Direction used for every colour, arrow and indicator. */
+    val move: Move
+        get() {
+            val direct = moveOf(ltp, previousClose)
+            if (direct != Move.UNKNOWN) return direct
+            val fallback = changePercent ?: change
+            return when {
+                fallback == null -> Move.UNKNOWN
+                fallback > 0.0 -> Move.UP
+                fallback < 0.0 -> Move.DOWN
+                else -> Move.FLAT
+            }
+        }
+
+    val tone: String get() = toneFor(move)
+    val isUp: Boolean get() = move == Move.UP
+    val isDown: Boolean get() = move == Move.DOWN
 }
 
 data class Bar(
@@ -362,17 +427,26 @@ fun quoteOf(row: dynamic): Quote {
         "priceChangePercent", "priceChangePercentage"
     ))
 
+    // Feeds that send only LTP and point change still define a baseline:
+    // previous close = LTP - change. This keeps that security's percentage
+    // available instead of showing N/A for an otherwise complete quote.
+    val prevClose = when {
+        prev != null && prev > 0.0 -> prev
+        ltp != null && sourceChange != null && ltp - sourceChange > 0.0 -> ltp - sourceChange
+        else -> prev
+    }
+
     // Price-derived movement wins over provider change fields whenever a
     // last price and previous close are both available.
-    val derivedChange = if (ltp != null && prev != null && ltp > 0.0 && prev > 0.0) ltp - prev else null
+    val derivedChange = if (ltp != null && prevClose != null && ltp > 0.0 && prevClose > 0.0) ltp - prevClose else null
     val change = derivedChange ?: sourceChange ?: if (sourcePct != null && prev != null && prev > 0.0) {
         sourcePct * prev / 100.0
     } else null
-    val derivedPct = if (derivedChange != null && prev != null && prev > 0.0) derivedChange / prev * 100.0 else null
+    val derivedPct = if (derivedChange != null && prevClose != null && prevClose > 0.0) derivedChange / prevClose * 100.0 else null
     val pct = derivedPct ?: when {
         sourcePct != null && change != null && sourcePct * change < 0.0 -> abs(sourcePct) * if (change < 0.0) -1.0 else 1.0
         sourcePct != null -> sourcePct
-        change != null && prev != null && prev > 0.0 -> change / prev * 100.0
+        change != null && prevClose != null && prevClose > 0.0 -> change / prevClose * 100.0
         else -> null
     }
 
@@ -385,7 +459,7 @@ fun quoteOf(row: dynamic): Quote {
         open = num(pick(row, "openPrice", "open", "openingPrice")),
         high = num(pick(row, "highPrice", "high", "dayHigh")),
         low = num(pick(row, "lowPrice", "low", "dayLow")),
-        prev = prev,
+        prev = prevClose,
         volume = num(pick(row,
             "totalTradeQuantity", "totalTradedQuantity", "totalTradeVolume",
             "totalTradedVolume", "tradedShares", "tradedQuantity", "volume",
@@ -567,24 +641,42 @@ fun parseBars(payload: dynamic): List<Bar> {
         val volumes = rowsOf(payload.v)
         for (i in times.indices) {
             val t = num(times[i]) ?: continue
-            val o = num(opens.getOrNull(i)) ?: continue
-            val h = num(highs.getOrNull(i)) ?: continue
-            val l = num(lows.getOrNull(i)) ?: continue
             val c = num(closes.getOrNull(i)) ?: continue
+            // Value-only series (index snapshots) carry no OHLC: use the value.
+            val o = num(opens.getOrNull(i)) ?: c
+            val h = num(highs.getOrNull(i)) ?: max(o, c)
+            val l = num(lows.getOrNull(i)) ?: min(o, c)
             bars.add(Bar(t * 1000.0, o, h, l, c, num(volumes.getOrNull(i)) ?: 0.0))
         }
-        return bars
+        return normalizeBars(bars)
     }
     for (row in rowsOf(payload.data)) {
         val stamp = text(pick(row, "date", "time", "timestamp")) ?: continue
         val millis = num(js("Date.parse")(stamp)) ?: 0.0
-        val o = num(pick(row, "open", "o")) ?: continue
-        val h = num(pick(row, "high", "h")) ?: continue
-        val l = num(pick(row, "low", "l")) ?: continue
-        val c = num(pick(row, "close", "c")) ?: continue
+        val c = num(pick(row, "close", "c", "value", "currentValue", "indexValue", "ltp", "lastTradedPrice")) ?: continue
+        val o = num(pick(row, "open", "o")) ?: c
+        val h = num(pick(row, "high", "h")) ?: max(o, c)
+        val l = num(pick(row, "low", "l")) ?: min(o, c)
         bars.add(Bar(if (millis > 0.0) millis else 0.0, o, h, l, c, num(pick(row, "volume", "v")) ?: 0.0))
     }
-    return bars
+    return normalizeBars(bars)
+}
+
+/**
+ * Chronological, de-duplicated bars. Providers return series newest-first about
+ * as often as oldest-first; drawing them in arrival order made a falling index
+ * look like a rising line. Every chart consumes this ordering.
+ */
+fun normalizeBars(input: List<Bar>): List<Bar> {
+    if (input.isEmpty()) return input
+    val usable = input.filter { it.time > 0.0 && it.close.isFinite() && it.close > 0.0 }
+    if (usable.isEmpty()) return emptyList()
+    val merged = ArrayList<Bar>(usable.size)
+    for (bar in usable.sortedBy { it.time }) {
+        val last = merged.lastOrNull()
+        if (last != null && last.time == bar.time) merged[merged.size - 1] = bar else merged.add(bar)
+    }
+    return merged
 }
 
 fun loadHistory(
@@ -606,8 +698,8 @@ fun loadHistory(
     }, onError = onError)
 }
 
-fun loadIntraday(onData: (List<Bar>) -> Unit, onError: (String) -> Unit = {}) {
-    Http.get("/api/index/intraday", ttlMs = 60_000.0, timeoutMs = 35_000, onData = { payload ->
+fun loadIntraday(force: Boolean = false, onData: (List<Bar>) -> Unit, onError: (String) -> Unit = {}) {
+    Http.get("/api/index/intraday", ttlMs = 60_000.0, force = force, timeoutMs = 35_000, onData = { payload ->
         val bars = parseBars(payload)
         if (bars.isEmpty()) onError("Intraday index history is unavailable") else onData(bars)
     }, onError = onError)

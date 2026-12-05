@@ -281,7 +281,7 @@ fun flowCard(
             symbolCell,
             el("div", "mono", price(quote.ltp)),
             el("div", "mono", row.metric),
-            el("div", "mono tone-" + toneOf(quote.pct), percent(quote.pct))
+            el("div", "mono tone-" + quote.tone, percent(quote.changePercent))
         )) { openSymbol(quote.symbol) }
     }
     panel.appendChild(table.root.parentElement as HTMLElement)
@@ -307,7 +307,7 @@ fun openFlowList(title: String, metricHeader: String, rows: List<FlowRow>) {
                     symbolCell,
                     el("div", "mono", price(quote.ltp)),
                     el("div", "mono", row.metric),
-                    el("div", "mono tone-" + toneOf(quote.pct), percent(quote.pct))
+                    el("div", "mono tone-" + quote.tone, percent(quote.changePercent))
                 )) { openSymbol(quote.symbol) }
             }
             host.appendChild(table.root.parentElement as HTMLElement)
@@ -534,10 +534,12 @@ fun dashboardScreen(): HTMLElement {
             hero.appendChild(side)
             wrap.appendChild(hero)
 
-            loadIntraday({ bars ->
+            // A forced dashboard refresh must also refresh the intraday series,
+            // otherwise a new index value is drawn over an older chart.
+            loadIntraday(force, onData = { bars ->
                 chartHost.innerHTML = ""
                 chartHost.appendChild(areaChart(bars, 156, intraday = true, trendChange = change ?: pct))
-            }, {
+            }, onError = {
                 chartHost.innerHTML = ""
                 chartHost.appendChild(emptyState("Intraday chart unavailable", "The index snapshot series has no intraday points yet."))
             })
@@ -603,7 +605,7 @@ fun dashboardScreen(): HTMLElement {
                         el("div", "symbol-cell", quote.symbol),
                         el("div", "", rupees(quote.turnover)),
                         el("div", "", price(quote.ltp)),
-                        el("div", "tone-" + toneOf(quote.pct), percent(quote.pct))
+                        el("div", "tone-" + quote.tone, percent(quote.changePercent))
                     )) { openSymbol(quote.symbol) }
                 }
             }
@@ -734,7 +736,11 @@ fun marketOverviewScreen(): HTMLElement {
                 val rows = selectedRows()
                 countLabel.textContent = integer(rows.size.toDouble()) + " securities · " + marketStatusLabel()
                 tableHost.innerHTML = ""
-                val table = dataTable(listOf("SYMBOL / COMPANY", "LTP", "CHANGE", "% CHANGE", "VOLUME", "TURNOVER"), setOf(1, 2, 3, 4, 5))
+                val table = dataTable(
+                    listOf("SYMBOL / COMPANY", "LTP", "CHANGE", "% CHANGE", "VOLUME", "TURNOVER"),
+                    setOf(1, 2, 3, 4, 5),
+                    wide = true
+                )
                 if (rows.isEmpty()) {
                     table.empty(if (Ctx.quotes.isEmpty()) "No live rows received from the provider." else "No securities match this filter.")
                 } else {
@@ -744,12 +750,12 @@ fun marketOverviewScreen(): HTMLElement {
                         symbolCell.appendChild(el("small", "", quote.name))
                         // Keep the amount and percentage in the same direction
                         // and color, using the normalized previous-close movement.
-                        val movementTone = toneOf(quote.change ?: quote.pct)
+                        val movementTone = quote.tone
                         table.row(listOf(
                             symbolCell,
                             el("div", "mono", price(quote.ltp)),
                             el("div", "mono tone-" + movementTone, changePoints(quote.change)),
-                            el("div", "mono tone-" + movementTone, percent(quote.pct)),
+                            el("div", "mono tone-" + movementTone, percent(quote.changePercent)),
                             el("div", "mono", integer(quote.volume)),
                             el("div", "mono", rupees(quote.turnover))
                         )) { openSymbol(quote.symbol) }
@@ -871,7 +877,7 @@ fun stockXrayScreen(symbol: String = ""): HTMLElement {
             headCard.innerHTML = ""
             val last = bars.lastOrNull()
             val priceValue = quote?.ltp ?: last?.close
-            val pctValue = quote?.pct ?: analysis?.changePct
+            val pctValue = quote?.changePercent ?: analysis?.changePct
             val changeValue = quote?.change
             val titleRow = el("div", "xray-title")
             val titleCopy = el("div")
