@@ -253,6 +253,10 @@ private data class DailyReportData(
     val breadthComplete: Boolean,
     val gainers: List<Pair<String, Double>>,
     val losers: List<Pair<String, Double>>,
+    val topVolume: List<Pair<String, Double>>,
+    val topTurnover: List<Pair<String, Double>>,
+    val topTransactions: List<Pair<String, Double>>,
+    val technical: Analysis?,
     val positiveSectors: Int,
     val negativeSectors: Int
 ) {
@@ -273,7 +277,18 @@ private fun reportMoverRows(value: dynamic): List<Pair<String, Double>> =
         Pair(symbol, pct)
     }.take(5)
 
-private fun reportData(payload: dynamic): DailyReportData {
+private fun reportActivityRows(value: dynamic, kind: String): List<Pair<String, Double>> =
+    rowsOf(value).mapNotNull { row ->
+        val symbol = text(pick(row, "symbol", "stockSymbol", "ticker", "securitySymbol")) ?: return@mapNotNull null
+        val metric = when (kind) {
+            "turnover" -> num(pick(row, "turnover", "totalTurnover", "amount", "totalAmount", "contractAmount"))
+            "volume" -> num(pick(row, "volume", "totalVolume", "totalTradeQuantity", "quantity", "sharesTraded", "tradedShares"))
+            else -> num(pick(row, "transactions", "totalTransactions", "totalTrades", "noOfTransactions", "tradeCount", "numberOfTransactions"))
+        } ?: return@mapNotNull null
+        symbol to metric
+    }.distinctBy { it.first }.take(5)
+
+private fun reportData(payload: dynamic, indexBars: List<Bar> = emptyList()): DailyReportData {
     val summary = pick(payload, "summary")
     val indexNode = pick(payload, "nepse", "index")
     val breadth = pick(payload, "breadth")
@@ -323,6 +338,10 @@ private fun reportData(payload: dynamic): DailyReportData {
         breadthComplete = breadthComplete && adv + flat + dec > 0,
         gainers = reportMoverRows(pick(movers, "gainers")),
         losers = reportMoverRows(pick(movers, "losers")),
+        topVolume = reportActivityRows(pick(payload?.activity, "volume"), "volume"),
+        topTurnover = reportActivityRows(pick(payload?.activity, "turnover"), "turnover"),
+        topTransactions = reportActivityRows(pick(payload?.activity, "transactions"), "transactions"),
+        technical = if (indexBars.size >= 15) analyzeBars(indexBars) else null,
         positiveSectors = positiveSectors,
         negativeSectors = negativeSectors
     )
@@ -332,7 +351,7 @@ private fun drawDailyReport(data: DailyReportData): String? {
     return try {
         val canvas = document.createElement("canvas").asDynamic()
         canvas.width = 1080
-        canvas.height = 1350
+        canvas.height = 1900
         val ctx = canvas.getContext("2d")
         ctx.fillStyle = "#07111f"
         ctx.fillRect(0, 0, 1080, 1350)
@@ -424,16 +443,60 @@ private fun drawDailyReport(data: DailyReportData): String? {
 
         ctx.fillStyle = "#14283e"
         ctx.beginPath()
-        ctx.roundRect(64, 1160, 952, 112, 22)
+        ctx.roundRect(64, 1160, 952, 100, 22)
         ctx.fill()
         ctx.fillStyle = "#f2f7ff"
         ctx.font = "bold 22px Arial"
-        ctx.fillText("TURNOVER  " + (data.turnover?.let { rupees(it) } ?: "N/A"), 96, 1205)
-        ctx.fillText("VOLUME  " + (data.volume?.let { compact(it) } ?: "N/A"), 430, 1205)
-        ctx.fillText("SECTORS  +" + data.positiveSectors + " / -" + data.negativeSectors, 730, 1205)
-        ctx.fillStyle = "#8da4bd"
-        ctx.font = "16px Arial"
-        ctx.fillText("Source: NEPSE Pulse market feed · For information only, not investment advice", 96, 1305)
+        ctx.fillText("TURNOVER  " + (data.turnover?.let { rupees(it) } ?: "N/A"), 96, 1202)
+        ctx.fillText("VOLUME  " + (data.volume?.let { compact(it) } ?: "N/A"), 430, 1202)
+        ctx.fillText("TRANSACTIONS  " + (data.trades?.let { integer(it) } ?: "N/A"), 730, 1202)
+
+        val activityPanels = listOf(
+            Triple("TOP VOLUME", data.topVolume, "volume"),
+            Triple("TOP TURNOVER", data.topTurnover, "turnover"),
+            Triple("TOP TRANSACTIONS", data.topTransactions, "transactions")
+        )
+        for (i in activityPanels.indices) {
+            val x = 64 + i * 322
+            val (heading, rows, kind) = activityPanels[i]
+            ctx.fillStyle = "#14283e"
+            ctx.beginPath(); ctx.roundRect(x, 1280, 300, 330, 20); ctx.fill()
+            ctx.fillStyle = "#f2f7ff"; ctx.font = "bold 20px Arial"
+            ctx.fillText(heading, x + 20, 1320)
+            ctx.font = "bold 18px Arial"
+            for (j in 0 until 5) {
+                val item = rows.getOrNull(j)
+                val yRow = 1370 + j * 43
+                ctx.fillStyle = "#edf4fc"
+                ctx.fillText(item?.first?.take(13) ?: "—", x + 20, yRow)
+                ctx.fillStyle = "#9bb0c7"
+                val metric = if (item == null) "N/A" else when (kind) {
+                    "turnover" -> compact(item.second)
+                    "volume" -> compact(item.second)
+                    else -> integer(item.second)
+                }
+                ctx.fillText(metric, x + 175, yRow)
+            }
+        }
+
+        ctx.fillStyle = "#14283e"
+        ctx.beginPath(); ctx.roundRect(64, 1630, 952, 190, 22); ctx.fill()
+        ctx.fillStyle = "#f2f7ff"; ctx.font = "bold 24px Arial"
+        ctx.fillText("NEPSE TECHNICAL SNAPSHOT", 96, 1675)
+        val tech = data.technical
+        ctx.font = "bold 20px Arial"; ctx.fillStyle = "#9bb0c7"
+        if (tech == null) {
+            ctx.fillText("Insufficient verified daily index history for technical indicators", 96, 1730)
+        } else {
+            ctx.fillText("TREND  " + tech.trend, 96, 1730)
+            ctx.fillText("RSI(14)  " + (tech.rsi?.let { fixed(it, 1) } ?: "N/A"), 430, 1730)
+            ctx.fillText("SMA20  " + (tech.sma20?.let { price(it) } ?: "N/A"), 730, 1730)
+            ctx.fillText("SMA50  " + (tech.sma50?.let { price(it) } ?: "N/A"), 96, 1780)
+            ctx.fillText("SUPPORT  " + (tech.support?.let { price(it) } ?: "N/A"), 430, 1780)
+            ctx.fillText("RESISTANCE  " + (tech.resistance?.let { price(it) } ?: "N/A"), 730, 1780)
+        }
+        ctx.fillStyle = "#8da4bd"; ctx.font = "16px Arial"
+        ctx.fillText("Source: NEPSE Pulse verified market/history feeds · Technical indicators are descriptive, not advice", 96, 1860)
         canvas.toDataURL("image/png") as String
     } catch (error: dynamic) {
         logError("daily report PNG", error)
