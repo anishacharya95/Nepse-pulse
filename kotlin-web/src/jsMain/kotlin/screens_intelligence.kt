@@ -336,6 +336,9 @@ private fun reportDeepNumber(value: dynamic, keys: List<String>, depth: Int = 0)
     return null
 }
 
+private fun reportOrFallback(primary: dynamic, fallback: dynamic): dynamic =
+    if (primary == null || primary == undefined) fallback else primary
+
 private fun reportMoverRows(value: dynamic): List<Pair<String, Double>> =
     rowsOf(value).mapNotNull { row ->
         val symbol = text(pick(row, "symbol", "stockSymbol", "ticker", "securitySymbol", "scrip")) ?: return@mapNotNull null
@@ -410,11 +413,11 @@ private fun reportData(payload: dynamic, indexBars: List<Bar> = emptyList()): Da
         flat = flat,
         dec = dec,
         breadthComplete = breadthComplete && adv + flat + dec > 0,
-        gainers = reportMoverRows(pick(movers, "gainers", "topGainers").let { if (it == null) pick(payload, "gainers", "topGainers") else it }),
-        losers = reportMoverRows(pick(movers, "losers", "topLosers").let { if (it == null) pick(payload, "losers", "topLosers") else it }),
-        topVolume = reportActivityRows(pick(activity, "volume", "topVolume").let { if (it == null) pick(payload, "topTraded", "topVolume") else it }, "volume"),
-        topTurnover = reportActivityRows(pick(activity, "turnover", "topTurnover").let { if (it == null) pick(payload, "topTurnover") else it }, "turnover"),
-        topTransactions = reportActivityRows(pick(activity, "transactions", "topTransactions").let { if (it == null) pick(payload, "topTransactions") else it }, "transactions"),
+        gainers = reportMoverRows(reportOrFallback(pick(movers, "gainers", "topGainers"), pick(payload, "gainers", "topGainers"))),
+        losers = reportMoverRows(reportOrFallback(pick(movers, "losers", "topLosers"), pick(payload, "losers", "topLosers"))),
+        topVolume = reportActivityRows(reportOrFallback(pick(activity, "volume", "topVolume"), pick(payload, "topTraded", "topVolume")), "volume"),
+        topTurnover = reportActivityRows(reportOrFallback(pick(activity, "turnover", "topTurnover"), pick(payload, "topTurnover")), "turnover"),
+        topTransactions = reportActivityRows(reportOrFallback(pick(activity, "transactions", "topTransactions"), pick(payload, "topTransactions")), "transactions"),
         technical = if (indexBars.size >= 15) analyzeBars(indexBars) else null,
         positiveSectors = positiveSectors,
         negativeSectors = negativeSectors
