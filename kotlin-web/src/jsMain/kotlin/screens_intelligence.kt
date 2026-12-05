@@ -72,10 +72,23 @@ fun ipoResultCheckerScreen(): HTMLElement {
         if (!value.matches(Regex("[0-9]{16}"))) {
             toast("BOID must contain exactly 16 digits.", "warning")
         } else {
+            // Open synchronously to avoid mobile popup blocking. The BOID is
+            // copied locally; it is never posted to NEPSE Pulse.
             try {
                 window.open(CDSC_IPO_RESULT_URL, "_blank", "noopener,noreferrer")
             } catch (_: Throwable) {
                 window.location.href = CDSC_IPO_RESULT_URL
+            }
+            try {
+                window.navigator.asDynamic().clipboard.writeText(value).then({ _: dynamic ->
+                    toast("BOID copied. Paste it into the official CDSC result form.", "success")
+                    null
+                }, { _: dynamic ->
+                    toast("The official portal is open. Copy your BOID from this screen and paste it there.", "info")
+                    null
+                })
+            } catch (_: Throwable) {
+                toast("The official portal is open. Copy your BOID from this screen and paste it there.", "info")
             }
         }
     }
