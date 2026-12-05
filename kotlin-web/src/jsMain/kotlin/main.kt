@@ -421,7 +421,7 @@ fun render() {
         "screener" -> advancedStockScreenerScreen()
         "quant" -> quantScreen()
         "floorsheet" -> floorsheetV10Screen()
-        "brokers" -> brokerAnalyticsScreen()
+        "brokers" -> dailyBrokerIntelligenceScreen()
         "tools" -> toolsHubScreen()
         "charts" -> advancedChartScreen()
         "replay" -> replayScreen()
