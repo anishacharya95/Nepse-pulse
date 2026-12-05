@@ -532,7 +532,7 @@ fun dashboardScreen(): HTMLElement {
                 side.appendChild(el("p", "muted small", "Breadth is unavailable: the provider has not supplied enough current price-change data to classify securities."))
             } else if (!breadthComplete) {
                 val covered = num(pick(payload, "breadthCovered"))?.toInt()
-                    ?: (breadth.first + breadth.second + breadth.third)
+                    ?: ((breadth.first ?: 0) + (breadth.second ?: 0) + (breadth.third ?: 0))
                 val note = if (breadthSource == "yonepse-fallback")
                     "Fallback snapshot · " + integer(covered.toDouble()) + " classified securities · not a verified full-market total"
                 else
