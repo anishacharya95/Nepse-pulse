@@ -530,7 +530,14 @@ fun eventsScreen(kind: String): HTMLElement {
                 checkedAt = js("new Date()").toLocaleTimeString() as String
                 host.innerHTML = ""
                 val wrap = el("div", "events")
-                val issues = rowsOf(payload?.data)
+                val issues = rowsOf(payload?.data).distinctBy { issue ->
+                    listOf(
+                        text(pick(issue, "company", "title"))?.trim()?.uppercase() ?: "",
+                        text(pick(issue, "issueType"))?.trim()?.uppercase() ?: "",
+                        text(pick(issue, "openDate", "date"))?.trim() ?: "",
+                        text(pick(issue, "closeDate"))?.trim() ?: ""
+                    ).joinToString("|")
+                }
                 val toolbar = card("toolbar-card")
                 val row = el("div", "toolbar")
                 val input = field("Filter by company or issue type", "search", query)
