@@ -65,6 +65,14 @@ private fun newsNotificationCard(): HTMLElement {
     } else {
         status.textContent = "You will not receive alerts unless you choose Enable. You can continue reading news without enabling them."
     }
+    window.addEventListener("np-news-notification-permission", {
+        if (Store.get("news-notifications") == "enabled") {
+            status.textContent = "Android notification permission granted. News push delivery still needs the server sender to be configured."
+        } else {
+            status.textContent = "Notifications were not enabled. You can allow them later in Android app settings."
+        }
+        null
+    })
     panel.appendChild(button)
     panel.appendChild(status)
     panel.appendChild(el("p", "muted small", "Background push delivery on Android requires the app's push-notification service to be configured. On Android, this asks for the system notification permission only after the user taps Enable. Background push delivery still requires Firebase/server sender configuration."))
