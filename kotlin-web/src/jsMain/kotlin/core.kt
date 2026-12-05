@@ -1058,38 +1058,3 @@ fun searchQuotes(query: String, limit: Int = 8): List<Quote> {
         .take(limit)
 }
 
-// ---------------------------------------------------------------- mini sparkline cache (Home Top Volume / Top Turnover)
-
-object SparklineCache {
-    val values: LinkedHashMap<String, List<Double>?> = LinkedHashMap()
-    val loading: HashSet<String> = HashSet()
-}
-
-fun attachStockSparkline(container: HTMLElement, symbol: String) {
-    val key = symbol.trim().uppercase()
-    if (key.isBlank()) return
-    val host = el("span", "mini-spark")
-    container.appendChild(host)
-    fun paint(values: List<Double>?) {
-        host.innerHTML = ""
-        if (values != null && values.size >= 2) {
-            val tone = if ((values.lastOrNull() ?: 0.0) >= (values.firstOrNull() ?: 0.0)) "up" else "down"
-            host.innerHTML = sparklineSvg(values.takeLast(24), tone)
-        }
-    }
-    if (SparklineCache.values.containsKey(key)) {
-        paint(SparklineCache.values[key])
-        return
-    }
-    if (key in SparklineCache.loading) return
-    SparklineCache.loading.add(key)
-    loadHistory(key, countback = 30, onData = { bars ->
-        val closes = bars.map { it.close }
-        SparklineCache.values[key] = closes
-        SparklineCache.loading.remove(key)
-        paint(closes)
-    }, onError = {
-        SparklineCache.values[key] = null
-        SparklineCache.loading.remove(key)
-    })
-}
