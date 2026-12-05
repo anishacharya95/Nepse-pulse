@@ -150,9 +150,10 @@ fun advancedChartScreen(): HTMLElement {
             })
             row.appendChild(actionButton("Refresh", "secondary", "refresh") { loadSector() })
             chartControls.appendChild(row)
+            chartControls.appendChild(actionButton("View sector constituents", "secondary", "list") { if (selectedSector.isNotBlank()) openSectorConstituents(selectedSector) })
             val periods = el("div", "chart-ranges")
             for ((key, label) in listOf("1W" to "1W", "1M" to "1M", "3M" to "3M", "6M" to "6M", "1Y" to "1Y", "ALL" to "All")) {
-                periods.appendChild(chipButton(label, sectorRange == key) { sectorRange = key; loadSector() })
+                periods.appendChild(chipButton(label, sectorRange == key) { sectorRange = key; paintMode(); loadSector() })
             }
             chartControls.appendChild(periods)
             chartControls.appendChild(el("p", "muted small", "Compare sectors · select two or more to compare relative performance rebased to 100"))
