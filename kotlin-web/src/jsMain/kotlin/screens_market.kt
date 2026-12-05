@@ -1055,7 +1055,6 @@ fun stockXrayScreen(symbol: String = ""): HTMLElement {
             watch.appendChild(cardHead("Track this stock", "Your watchlist syncs with Supabase when signed in"))
             val row = el("div", "inline-actions")
             row.appendChild(actionButton("Add to watchlist", "secondary", "plus") { promptWatchlist(activeSymbol) })
-            row.appendChild(actionButton("Open TradingView", "ghost", "external") { openTradingView(activeSymbol) })
             watch.appendChild(row)
             pane.appendChild(watch)
         }
@@ -1166,7 +1165,6 @@ fun stockXrayScreen(symbol: String = ""): HTMLElement {
                     listOf("D" to "Daily", "W" to "Weekly", "M" to "Monthly"),
                     resolution
                 ) { value -> resolution = value; draw() })
-                controls.appendChild(actionButton("TradingView", "ghost", "external") { openTradingView(activeSymbol) })
                 host.innerHTML = ""
                 host.appendChild(skeleton(280))
                 loadHistory(activeSymbol, resolution = resolution, countback = if (resolution == "D") 400 else 260, onData = { bars ->
