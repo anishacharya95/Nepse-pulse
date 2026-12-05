@@ -430,9 +430,11 @@ class MainActivity : Activity() {
         if (isFinishing || isDestroyed) return
         if (appOpenShowing || interstitialShowing) return
         val now = System.currentTimeMillis()
-        // On a fresh load (backgroundedAt == 0) always eligible; otherwise
-        // require a real backgrounding of at least APP_OPEN_MIN_BACKGROUND_MS.
-        if (backgroundedAt != 0L && (now - backgroundedAt) < APP_OPEN_MIN_BACKGROUND_MS) return
+        // Google recommends not interrupting the first cold start. Keep the
+        // loaded ad ready and show it only when the user returns after a real
+        // background session.
+        if (backgroundedAt == 0L) return
+        if (now - backgroundedAt < APP_OPEN_MIN_BACKGROUND_MS) return
         if (lastAppOpenShownAt != 0L && (now - lastAppOpenShownAt) < APP_OPEN_FREQUENCY_CAP_MS) return
         val ad = appOpenAd ?: return
         // Google app-open ads expire after four hours. Never display a stale ad.
