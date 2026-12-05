@@ -1095,3 +1095,4 @@ fun attachStockSparkline(container: HTMLElement, symbol: String) {
         SparklineCache.loading.remove(key)
     })
 }
+// trig

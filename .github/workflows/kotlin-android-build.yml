@@ -31,4 +31,11 @@ jobs:
 
       - name: Compile Kotlin/JS production app
         working-directory: kotlin-web
-        run: gradle jsBrowserProductionWebpack --no-daemon 2>&1 | grep -iE "error|exception|unresolved|cannot" | head -n 80 || true
+        run: |
+          set +e
+          gradle jsBrowserProductionWebpack --no-daemon > /tmp/build.log 2>&1
+          status=$?
+          echo "EXIT_STATUS=$status"
+          echo "===== TAIL ====="
+          tail -n 120 /tmp/build.log
+          exit $status
