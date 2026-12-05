@@ -250,6 +250,7 @@ private data class DailyReportData(
     val adv: Int,
     val flat: Int,
     val dec: Int,
+    val breadthComplete: Boolean,
     val gainers: List<Pair<String, Double>>,
     val losers: List<Pair<String, Double>>,
     val positiveSectors: Int,
@@ -276,19 +277,10 @@ private fun reportData(payload: dynamic): DailyReportData {
     val summary = pick(payload, "summary")
     val indexNode = pick(payload, "nepse", "index")
     val breadth = pick(payload, "breadth")
-    var adv = (num(pick(breadth, "advancing", "advancers")) ?: 0.0).toInt()
-    var flat = (num(pick(breadth, "unchanged", "unchangedScrips", "flat")) ?: 0.0).toInt()
-    var dec = (num(pick(breadth, "declining", "decliners")) ?: 0.0).toInt()
-    if (adv + flat + dec == 0 && Ctx.quotes.isNotEmpty()) {
-        for (quote in Ctx.quotes) {
-            when {
-                quote.pct == null -> Unit
-                quote.pct > 0 -> adv++
-                quote.pct < 0 -> dec++
-                else -> flat++
-            }
-        }
-    }
+    val breadthComplete = payload?.breadthComplete == true
+    val adv = if (breadthComplete) (num(pick(breadth, "advancing", "advancers")) ?: 0.0).toInt() else 0
+    val flat = if (breadthComplete) (num(pick(breadth, "unchanged", "unchangedScrips", "flat")) ?: 0.0).toInt() else 0
+    val dec = if (breadthComplete) (num(pick(breadth, "declining", "decliners")) ?: 0.0).toInt() else 0
     val sectorRows = rowsOf(pick(payload, "sectors"))
     var positiveSectors = 0
     var negativeSectors = 0
@@ -320,6 +312,7 @@ private fun reportData(payload: dynamic): DailyReportData {
         adv = adv,
         flat = flat,
         dec = dec,
+        breadthComplete = breadthComplete && adv + flat + dec > 0,
         gainers = reportMoverRows(pick(movers, "gainers")),
         losers = reportMoverRows(pick(movers, "losers")),
         positiveSectors = positiveSectors,
@@ -389,9 +382,14 @@ private fun drawDailyReport(data: DailyReportData): String? {
         ctx.fillStyle = "#69a9f5"; ctx.fillRect(100 + wUp, y, wFlat, 28)
         ctx.fillStyle = "#ff647b"; ctx.fillRect(100 + wUp + wFlat, y, wDown, 28)
         ctx.font = "bold 23px Arial"
-        ctx.fillStyle = "#2ed49d"; ctx.fillText("ADVANCING  " + data.adv, 100, 645)
-        ctx.fillStyle = "#69a9f5"; ctx.fillText("UNCHANGED  " + data.flat, 390, 645)
-        ctx.fillStyle = "#ff647b"; ctx.fillText("DECLINING  " + data.dec, 690, 645)
+        if (data.breadthComplete) {
+            ctx.fillStyle = "#2ed49d"; ctx.fillText("ADVANCING  " + data.adv, 100, 645)
+            ctx.fillStyle = "#69a9f5"; ctx.fillText("UNCHANGED  " + data.flat, 390, 645)
+            ctx.fillStyle = "#ff647b"; ctx.fillText("DECLINING  " + data.dec, 690, 645)
+        } else {
+            ctx.fillStyle = "#a8bad0"
+            ctx.fillText("FULL-MARKET BREADTH UNAVAILABLE — INCOMPLETE QUOTE COVERAGE", 100, 645)
+        }
 
         ctx.fillStyle = "#14283e"
         ctx.beginPath()
@@ -488,7 +486,7 @@ fun dailyMarketReportScreen(): HTMLElement {
 
     val note = intelligenceCard("Market mood calculation", "A breadth-based indicator, not a forecast.")
     note.appendChild(el("p", "muted small", "Mood score = (advancing + half of unchanged) ÷ all classified traded stocks × 100. Scores of 65–100 are labelled bullish, 35–64 neutral and below 35 bearish. The index can rise even when most stocks decline, so both index movement and breadth are shown."))
-    note.appendChild(el("p", "muted small", "The report refreshes from the latest market feed when opened or when you tap Refresh. It does not invent a report for a market holiday or a missing data session."))
+    note.appendChild(el("p", "muted small", "Advancing/unchanged/declining and the mood score are shown only when the backend confirms a complete market-breadth triplet. Partial live quote coverage is labelled unavailable instead of being presented as the whole market. The report refreshes from the latest market feed when opened or when you tap Refresh."))
     body.appendChild(note)
 
     Http.get("/api/command-center", ttlMs = 30_000.0, timeoutMs = 60_000, onData = { payload ->
