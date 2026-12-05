@@ -720,8 +720,7 @@ fun eventsScreen(kind: String): HTMLElement {
                     }
                     head.appendChild(copy)
                     val side = el("div", "event-side")
-                    side.appendChild(badge(item.source, "neutral"))
-                    side.appendChild(el("span", "event-date", if (item.date.isNotBlank()) shortDate(item.date) else "Date not provided"))
+                            side.appendChild(el("span", "event-date", if (item.date.isNotBlank()) shortDate(item.date) else "Date not provided"))
                     head.appendChild(side)
                     cardNode.appendChild(head)
                     val sourceUrl = item.url.trim()
