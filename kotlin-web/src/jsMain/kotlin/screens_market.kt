@@ -1355,7 +1355,11 @@ fun marketStructureScreen(): HTMLElement {
             line.appendChild(el("span", "dispersion-name", name))
             val track = el("div", "dispersion-track")
             val marker = el("div", "dispersion-marker " + sectorTone(pctValue))
-            marker.style.left = (50.0 + pctValue.coerceIn(-6.0, 6.0) / 6.0 * 50.0).toString() + "%"
+            if (pctValue == null) {
+                marker.style.display = "none"
+            } else {
+                marker.style.left = (50.0 + pctValue.coerceIn(-6.0, 6.0) / 6.0 * 50.0).toString() + "%"
+            }
             track.appendChild(marker)
             line.appendChild(track)
             line.appendChild(el("span", "dispersion-value " + toneClass(pctValue), percent(pctValue)))
