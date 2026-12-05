@@ -773,7 +773,7 @@ fun marketOverviewScreen(): HTMLElement {
 
             fun selectedRows(): List<Quote> {
                 var rows = Ctx.quotes
-                if (sector != "all") rows = rows.filter { it.sector.equals(sector, true) || Ctx.sectorNames[it.symbol.uppercase()]?.equals(sector, true) == true }
+                if (sector != "all") rows = rows.filter { it.sector.equals(sector, true) }
                 when (mode) {
                     "gainers" -> rows = rows.filter { it.move == Move.UP }.sortedByDescending { it.changePercent ?: Double.NEGATIVE_INFINITY }
                     "losers" -> rows = rows.filter { it.move == Move.DOWN }.sortedBy { it.changePercent ?: Double.POSITIVE_INFINITY }
