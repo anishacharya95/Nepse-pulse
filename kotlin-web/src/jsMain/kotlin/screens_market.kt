@@ -722,6 +722,7 @@ fun marketOverviewScreen(): HTMLElement {
     var mode = "all"
     var sector = "all"
     var limit = 30
+    var viewMode = "table"
     var paintList: () -> Unit = { }
 
     fun paint() {
@@ -749,6 +750,10 @@ fun marketOverviewScreen(): HTMLElement {
                 chips.appendChild(chipButton(label, mode == key) { mode = key; paint() })
             }
             toolbarRow.appendChild(chips)
+            val viewToggle = el("div", "toolbar-chips")
+            viewToggle.appendChild(chipButton("Table", viewMode == "table") { viewMode = "table"; paintList() })
+            viewToggle.appendChild(chipButton("Heatmap", viewMode == "heatmap") { viewMode = "heatmap"; paintList() })
+            toolbarRow.appendChild(viewToggle)
             toolbar.appendChild(toolbarRow)
             val meta = el("div", "toolbar-meta")
             val countLabel = el("span", "muted")
@@ -763,7 +768,7 @@ fun marketOverviewScreen(): HTMLElement {
 
             fun selectedRows(): List<Quote> {
                 var rows = Ctx.quotes
-                if (sector != "all") rows = rows.filter { it.sector.equals(sector, true) || Ctx.sectorNames.values.contains(it.sector) }
+                if (sector != "all") rows = rows.filter { it.sector.equals(sector, true) || Ctx.sectorNames[it.symbol.uppercase()]?.equals(sector, true) == true }
                 when (mode) {
                     "gainers" -> rows = rows.filter { it.move == Move.UP }.sortedByDescending { it.changePercent ?: Double.NEGATIVE_INFINITY }
                     "losers" -> rows = rows.filter { it.move == Move.DOWN }.sortedBy { it.changePercent ?: Double.POSITIVE_INFINITY }
@@ -779,32 +784,32 @@ fun marketOverviewScreen(): HTMLElement {
                 val rows = selectedRows()
                 countLabel.textContent = integer(rows.size.toDouble()) + " securities · " + marketStatusLabel()
                 tableHost.innerHTML = ""
-                val table = dataTable(
-                    listOf("SYMBOL / COMPANY", "LTP", "CHANGE", "% CHANGE", "VOLUME", "TURNOVER"),
-                    setOf(1, 2, 3, 4, 5),
-                    wide = true
-                )
                 if (rows.isEmpty()) {
-                    table.empty(if (Ctx.quotes.isEmpty()) "No live rows received from the provider." else "No securities match this filter.")
+                    tableHost.appendChild(emptyState(if (Ctx.quotes.isEmpty()) "No live rows received from the provider." else "No securities match this filter.", "The heatmap and table use the same verified live quote rows."))
+                } else if (viewMode == "heatmap") {
+                    val heat = el("div", "stock-heatmap-grid")
+                    for (quote in rows.take(limit)) {
+                        val movementTone = quote.tone
+                        val tile = el("button", "stock-heat-tile stock-heat-" + movementTone)
+                        tile.appendChild(el("strong", "stock-heat-symbol", quote.symbol))
+                        tile.appendChild(el("span", "stock-heat-price", price(quote.ltp)))
+                        tile.appendChild(el("span", "stock-heat-change", percent(quote.changePercent)))
+                        tile.appendChild(el("small", "stock-heat-volume", "Vol " + integer(quote.volume)))
+                        tile.onClick { openSymbol(quote.symbol) }
+                        heat.appendChild(tile)
+                    }
+                    tableHost.appendChild(heat)
                 } else {
+                    val table = dataTable(listOf("SYMBOL / COMPANY", "LTP", "CHANGE", "% CHANGE", "VOLUME", "TURNOVER"), setOf(1, 2, 3, 4, 5), wide = true)
                     for (quote in rows.take(limit)) {
                         val movementTone = quote.tone
                         val symbolCell = el("div", "symbol-cell tone-" + movementTone)
                         symbolCell.appendChild(el("strong", "", quote.symbol))
                         symbolCell.appendChild(el("small", "", quote.name))
-                        // Symbol, company, LTP, absolute change and percentage
-                        // all use the same current-vs-previous-close direction.
-                        table.row(listOf(
-                            symbolCell,
-                            el("div", "mono tone-" + movementTone, price(quote.ltp)),
-                            el("div", "mono tone-" + movementTone, changePoints(quote.change)),
-                            el("div", "mono tone-" + movementTone, percent(quote.changePercent)),
-                            el("div", "mono", integer(quote.volume)),
-                            el("div", "mono", rupees(quote.turnover))
-                        )) { openSymbol(quote.symbol) }
+                        table.row(listOf(symbolCell, el("div", "mono tone-" + movementTone, price(quote.ltp)), el("div", "mono tone-" + movementTone, changePoints(quote.change)), el("div", "mono tone-" + movementTone, percent(quote.changePercent)), el("div", "mono", integer(quote.volume)), el("div", "mono", rupees(quote.turnover)))) { openSymbol(quote.symbol) }
                     }
+                    tableHost.appendChild(table.root.parentElement as HTMLElement)
                 }
-                tableHost.appendChild(table.root.parentElement as HTMLElement)
                 if (rows.size > limit) {
                     tableHost.appendChild(actionButton("Show more securities", "secondary", "plus") {
                         limit += 40
