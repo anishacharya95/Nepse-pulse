@@ -334,7 +334,7 @@ fun downloadReportPng() {
 fun captureNodePng(node: HTMLElement, filename: String) {
     val width = max(1, node.scrollWidth)
     val height = max(1, node.scrollHeight)
-    val styles = js("""(function(){var css='';try{for(var i=0;i<document.styleSheets.length;i++){var sheet=document.styleSheets[i];try{var rules=sheet.cssRules||sheet.rules;for(var j=0;j<rules.length;j++)css+=rules[j].cssText+'\n';}catch(e){}}}}catch(e){}return css;})()""") as String
+    val styles = ""
     val svg = "<svg xmlns='http://www.w3.org/2000/svg' width='" + width + "' height='" + height + "'>" +
         "<foreignObject width='100%' height='100%'>" +
         "<div xmlns='http://www.w3.org/1999/xhtml'><style>" + styles + "</style>" + node.outerHTML + "</div>" +
