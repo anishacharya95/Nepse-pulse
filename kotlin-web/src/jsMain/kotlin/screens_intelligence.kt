@@ -323,9 +323,9 @@ private fun reportActivityRows(value: dynamic, kind: String): List<Pair<String, 
     rowsOf(value).mapNotNull { row ->
         val symbol = text(pick(row, "symbol", "stockSymbol", "ticker", "securitySymbol")) ?: return@mapNotNull null
         val metric = when (kind) {
-            "turnover" -> num(pick(row, "turnover", "totalTurnover", "amount", "totalAmount", "contractAmount"))
+            "turnover" -> num(pick(row, "turnover", "totalTurnover", "totalTradeValue", "totalTradedValue", "turnoverValue", "totalTurnoverValue", "amount", "totalAmount", "contractAmount"))
             "volume" -> num(pick(row, "volume", "totalVolume", "totalTradeQuantity", "quantity", "sharesTraded", "tradedShares"))
-            else -> num(pick(row, "transactions", "totalTransactions", "totalTrades", "noOfTransactions", "tradeCount", "numberOfTransactions"))
+            else -> num(pick(row, "transactions", "totalTransactions", "totalTrades", "totalTradeCount", "transactionCount", "noOfTransactions", "tradeCount", "numberOfTransactions"))
         } ?: return@mapNotNull null
         symbol to metric
     }.distinctBy { it.first }.take(10)
@@ -401,7 +401,7 @@ private fun drawDailyReport(data: DailyReportData, logo: dynamic = null): String
         bg.addColorStop(0, "#10243a")
         bg.addColorStop(1, "#07111f")
         ctx.fillStyle = bg
-        ctx.fillRect(0, 0, 1080, 1350)
+        ctx.fillRect(0, 0, 1080, 2300)
 
         ctx.fillStyle = "#35d6b2"
         ctx.fillRect(64, 64, 9, 68)
@@ -555,7 +555,7 @@ fun dailyMarketReportScreen(): HTMLElement {
     root.appendChild(pageHead(
         "MARKET INTELLIGENCE",
         "Daily market report",
-        "An automatically generated market-close snapshot with breadth, bullish/bearish mood, movers and sector direction.",
+        "Market-close intelligence with NEPSE technical indicators, breadth, top gainers/losers, volume, turnover and transaction leaders.",
         listOf(actionButton("Market overview", "secondary", "market") { go("market") })
     ))
     root.appendChild(body)
