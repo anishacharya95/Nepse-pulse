@@ -122,6 +122,37 @@ object Theme {
     }
 }
 
+object UserTextColor {
+    private val presets = listOf("#E9F1FB", "#F8FAFC", "#C4B5FD", "#93C5FD", "#6EE7B7", "#FDE68A", "#FDA4AF", "#F9A8D4")
+
+    fun current(): String = Store.get("text-color") ?: ""
+
+    fun apply() {
+        val color = current()
+        val root = document.documentElement ?: return
+        if (color.matches(Regex("^#[0-9A-Fa-f]{6}$"))) {
+            root.asDynamic().style.setProperty("--text", color)
+            root.asDynamic().style.setProperty("--text-2", color)
+        } else {
+            root.asDynamic().style.removeProperty("--text")
+            root.asDynamic().style.removeProperty("--text-2")
+        }
+    }
+
+    fun set(color: String) {
+        if (!color.matches(Regex("^#[0-9A-Fa-f]{6}$"))) return
+        Store.put("text-color", color.uppercase())
+        apply()
+    }
+
+    fun reset() {
+        Store.remove("text-color")
+        apply()
+    }
+
+    fun choices(): List<String> = presets
+}
+
 // ---------------------------------------------------------------- primitives
 
 fun badge(label: String, tone: String = "neutral"): HTMLElement =
