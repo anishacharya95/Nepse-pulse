@@ -478,7 +478,13 @@ fun newsCard(): HTMLElement {
             meta.appendChild(badge(item.source.ifBlank { "Market news" }, "neutral"))
             meta.appendChild(el("span", "news-date", if (item.date.isBlank()) "Date unavailable" else shortDate(item.date)))
             row.appendChild(meta)
-            if (item.url.startsWith("https://")) row.onClick { openNewsArticle(item.url) }
+            if (item.url.startsWith("https://")) row.onClick {
+                try {
+                    window.open(item.url, "_blank", "noopener,noreferrer")
+                } catch (_: Throwable) {
+                    window.location.href = item.url
+                }
+            }
             body.appendChild(row)
         }
     }
