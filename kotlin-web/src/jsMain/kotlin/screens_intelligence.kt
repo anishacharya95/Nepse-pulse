@@ -36,6 +36,7 @@ fun ipoResultCheckerScreen(): HTMLElement {
     root.appendChild(body)
 
     val panel = intelligenceCard("Check allotment securely", "Your BOID stays on this screen and is never sent to NEPSE Pulse servers.")
+    val status = el("p", "muted small", "Select the company/issue and enter the 16-digit BOID linked to your Demat account.")
     val input = field("16-digit BOID", "text")
     val companySelect = el("select", "tool-select")
     val chooseCompany = document.createElement("option")
@@ -55,7 +56,6 @@ fun ipoResultCheckerScreen(): HTMLElement {
     input.setAttribute("autocomplete", "off")
     input.setAttribute("autocapitalize", "off")
     input.setAttribute("pattern", "[0-9]{16}")
-    val status = el("p", "muted small", "Select the company/issue and enter the 16-digit BOID linked to your Demat account.")
     val actions = el("div", "toolbar")
     val copy = actionButton("Copy BOID", "secondary", "copy") {
         val value = input.value.trim()
