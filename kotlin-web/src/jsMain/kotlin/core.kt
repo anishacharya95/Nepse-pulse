@@ -1,4 +1,5 @@
 import kotlinx.browser.window
+import org.w3c.dom.HTMLElement
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
@@ -1094,4 +1095,3 @@ fun attachStockSparkline(container: HTMLElement, symbol: String) {
         SparklineCache.loading.remove(key)
     })
 }
-// diag

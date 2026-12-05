@@ -445,6 +445,7 @@ fun render() {
     val screen = when (currentRoute) {
         "market" -> marketOverviewScreen()
         "daily-report" -> dailyMarketReportScreen()
+        "report" -> reportScreen()
         "news" -> newsScreen()
         "fundamental" -> fundamentalScannerScreen()
         "ipo-result" -> ipoResultCheckerScreen()
