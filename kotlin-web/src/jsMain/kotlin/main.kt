@@ -551,7 +551,17 @@ fun main() {
     // Warm the technical history cache once so screening screens open with data.
     loadTechnical { _, _ -> }
 
-    // Home and Market refresh only on an explicit pull-down or Refresh action.\n\n    window.setInterval({
+    // Home and Market refresh only on an explicit pull-down or Refresh action.
+    // Other screens retain their existing background refresh behavior.
+    window.setInterval({
+        val hidden = document.asDynamic().hidden == true
+        if (!hidden && currentRoute != "dashboard" && currentRoute != "market") {
+            refreshHook?.invoke()
+        }
+        null
+    }, 30_000)
+
+    window.setInterval({
         updateMarketPill()
         null
     }, 15_000)
