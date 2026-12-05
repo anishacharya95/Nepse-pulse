@@ -277,10 +277,18 @@ private fun reportData(payload: dynamic): DailyReportData {
     val summary = pick(payload, "summary")
     val indexNode = pick(payload, "nepse", "index")
     val breadth = pick(payload, "breadth")
-    val breadthComplete = payload?.breadthComplete == true
-    val adv = if (breadthComplete) (num(pick(breadth, "advancing", "advancers")) ?: 0.0).toInt() else 0
-    val flat = if (breadthComplete) (num(pick(breadth, "unchanged", "unchangedScrips", "flat")) ?: 0.0).toInt() else 0
-    val dec = if (breadthComplete) (num(pick(breadth, "declining", "decliners")) ?: 0.0).toInt() else 0
+    val rawAdv = num(pick(breadth, "advancing", "advancers"))
+    val rawFlat = num(pick(breadth, "unchanged", "unchangedScrips", "flat"))
+    val rawDec = num(pick(breadth, "declining", "decliners"))
+    val breadthTotal = (rawAdv ?: 0.0) + (rawFlat ?: 0.0) + (rawDec ?: 0.0)
+    val breadthUniverse = num(pick(payload, "breadthUniverse"))
+    val breadthComplete = payload?.breadthComplete == true &&
+        rawAdv != null && rawFlat != null && rawDec != null &&
+        rawAdv >= 0.0 && rawFlat >= 0.0 && rawDec >= 0.0 &&
+        breadthTotal > 0.0 && (breadthUniverse == null || breadthTotal <= breadthUniverse)
+    val adv = if (breadthComplete) rawAdv!!.toInt() else 0
+    val flat = if (breadthComplete) rawFlat!!.toInt() else 0
+    val dec = if (breadthComplete) rawDec!!.toInt() else 0
     val sectorRows = rowsOf(pick(payload, "sectors"))
     var positiveSectors = 0
     var negativeSectors = 0
