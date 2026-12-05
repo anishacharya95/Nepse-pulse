@@ -1300,3 +1300,35 @@ body.native-app .toast-host { bottom: 82px; }
   .toolbar-filters .field { flex: 1 1 100%; max-width: none; }
   .chart-controls-row .btn { flex: 1 1 130px; justify-content: center; }
 }
+
+
+/* ---------------------------------------------------------------- premium More navigation drawer */
+.premium-more-overlay { position: fixed; inset: 0; z-index: 120; display: flex; justify-content: flex-end; }
+.premium-more-backdrop { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; padding: 0; background: rgba(3, 9, 18, .62); backdrop-filter: blur(4px); cursor: pointer; animation: premium-backdrop-in .18s ease both; }
+.premium-more-drawer { position: relative; z-index: 1; display: flex; flex-direction: column; width: min(390px, 91vw); height: 100%; padding: max(16px, env(safe-area-inset-top)) 16px max(12px, env(safe-area-inset-bottom)); background: var(--surface, var(--bg)); border-left: 1px solid var(--border); box-shadow: -24px 0 70px rgba(0,0,0,.3); animation: premium-drawer-in .24s cubic-bezier(.2,.8,.2,1) both; }
+.premium-drawer-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 2px 2px 18px; }
+.premium-drawer-brand { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.premium-drawer-brand .brand-mark { flex: 0 0 auto; }
+.premium-drawer-close { flex: 0 0 auto; width: 36px; height: 36px; border-radius: 12px; }
+.premium-drawer-account { display: flex; align-items: center; gap: 11px; width: 100%; padding: 13px; border: 1px solid var(--border); border-radius: 16px; color: var(--text); text-align: left; background: linear-gradient(135deg, var(--accent-soft, rgba(79,156,249,.14)), var(--surface-2, transparent)); cursor: pointer; }
+.premium-drawer-avatar { display: grid; place-items: center; flex: 0 0 40px; width: 40px; height: 40px; border-radius: 14px; background: var(--accent); color: white; font-size: 13px; font-weight: 800; }
+.premium-drawer-account-copy { display: flex; flex: 1; min-width: 0; flex-direction: column; gap: 4px; }
+.premium-drawer-account-copy strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12.5px; font-weight: 750; }
+.premium-drawer-account-copy small { color: var(--muted); font-size: 10.5px; }
+.premium-drawer-account > .icon { color: var(--muted); }
+.premium-drawer-scroll { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 15px 1px 12px; scrollbar-width: thin; }
+.premium-drawer-section { margin-bottom: 16px; }
+.premium-drawer-section-label { padding: 0 8px 7px; color: var(--muted); font-size: 9px; font-weight: 850; letter-spacing: .13em; text-transform: uppercase; }
+.premium-drawer-list { display: grid; gap: 3px; }
+.premium-drawer-item { display: flex; align-items: center; gap: 11px; width: 100%; min-height: 42px; padding: 7px 9px; border: 1px solid transparent; border-radius: 11px; background: transparent; color: var(--text); text-align: left; font-size: 11.5px; font-weight: 600; cursor: pointer; transition: background .16s ease, border-color .16s ease, transform .16s ease; }
+.premium-drawer-item:hover { background: var(--surface-2); border-color: var(--border); transform: translateX(2px); }
+.premium-drawer-item.active { color: var(--accent); background: var(--accent-soft); border-color: color-mix(in srgb, var(--accent) 24%, transparent); }
+.premium-drawer-item-icon { display: grid; place-items: center; flex: 0 0 29px; width: 29px; height: 29px; border-radius: 9px; background: var(--surface-2); color: var(--muted); }
+.premium-drawer-item.active .premium-drawer-item-icon { background: color-mix(in srgb, var(--accent) 16%, transparent); color: var(--accent); }
+.premium-drawer-item-label { flex: 1; }
+.premium-drawer-footer { display: flex; flex-direction: column; gap: 10px; padding: 12px 2px max(4px, env(safe-area-inset-bottom)); border-top: 1px solid var(--border); }
+.premium-drawer-footer-action { display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 7px 9px; border: 1px solid var(--border); border-radius: 11px; background: var(--surface-2); color: var(--text); text-align: left; font-size: 11px; font-weight: 650; cursor: pointer; }
+.premium-drawer-version { padding: 0 9px; color: var(--muted); font-size: 9px; letter-spacing: .06em; }
+@keyframes premium-backdrop-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes premium-drawer-in { from { opacity: .7; transform: translateX(28px); } to { opacity: 1; transform: translateX(0); } }
+@media (prefers-reduced-motion: reduce) { .premium-more-backdrop, .premium-more-drawer { animation: none; } }
