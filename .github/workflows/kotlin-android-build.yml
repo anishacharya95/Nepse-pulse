@@ -23,19 +23,116 @@ jobs:
           distribution: temurin
           java-version: "21"
 
+      - name: Configure preinstalled Android SDK
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDK_ROOT="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
+          SDKMANAGER="$(find "$SDK_ROOT/cmdline-tools" -type f -name sdkmanager | sort -V | tail -1)"
+          test -x "$SDKMANAGER"
+          set +o pipefail
+          yes | "$SDKMANAGER" --licenses >/dev/null 2>&1
+          set -o pipefail
+          "$SDKMANAGER" "platforms;android-36" "build-tools;36.0.0"
+
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.14.4"
-          cache-disabled: true
 
       - name: Compile Kotlin/JS production app
         working-directory: kotlin-web
+        run: gradle jsBrowserProductionWebpack --no-daemon
+
+      - name: Package compiled app into native Kotlin Android assets
+        shell: bash
         run: |
-          set +e
-          gradle jsBrowserProductionWebpack --no-daemon > /tmp/build.log 2>&1
-          status=$?
-          echo "EXIT_STATUS=$status"
-          echo "===== TAIL ====="
-          tail -n 120 /tmp/build.log
-          exit $status
+          set -euo pipefail
+          JS_FILE="$(find kotlin-web/build -type f -name 'kotlin-web.js' -not -path '*/node_modules/*' | head -1)"
+          if [ -z "$JS_FILE" ] || [ ! -s "$JS_FILE" ]; then
+            echo "::error::Kotlin production bundle kotlin-web.js was not generated."
+            find kotlin-web/build -maxdepth 6 -type f -name '*.js' | head -30 || true
+            exit 1
+          fi
+          ASSETS="android-app/app/src/main/assets/www"
+          mkdir -p "$ASSETS"
+          cp "$JS_FILE" "$ASSETS/kotlin-web.js"
+          cp kotlin-web/src/jsMain/resources/index.html "$ASSETS/index.html"
+          cp kotlin-web/src/jsMain/resources/styles.css "$ASSETS/styles.css"
+          cp kotlin-web/src/jsMain/resources/auth-config.js "$ASSETS/auth-config.js"
+          cp nepse-pulse-exact-icon.png "$ASSETS/nepse-pulse-exact-icon.png"
+          cp privacy-policy.html "$ASSETS/privacy-policy.html"
+          cp delete-account.html "$ASSETS/delete-account.html"
+          test -s "$ASSETS/kotlin-web.js"
+          test -s "$ASSETS/auth-config.js"
+          echo "Packaged native WebView assets:"
+          du -h "$ASSETS"/*
+
+      - name: Configure persistent Android release signing (when secrets exist)
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS || 'nepsepulse' }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -n "${ANDROID_KEYSTORE_BASE64:-}" ] && [ -n "${ANDROID_KEYSTORE_PASSWORD:-}" ] && [ -n "${ANDROID_KEY_PASSWORD:-}" ]; then
+            KEYSTORE="$RUNNER_TEMP/nepse-pulse-upload.jks"
+            printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE"
+            keytool -list -keystore "$KEYSTORE" -storepass "$ANDROID_KEYSTORE_PASSWORD" -alias "$ANDROID_KEY_ALIAS" >/dev/null
+            {
+              echo "ANDROID_KEYSTORE_PATH=$KEYSTORE"
+              echo "ANDROID_KEYSTORE_PASSWORD=$ANDROID_KEYSTORE_PASSWORD"
+              echo "ANDROID_KEY_ALIAS=$ANDROID_KEY_ALIAS"
+              echo "ANDROID_KEY_PASSWORD=$ANDROID_KEY_PASSWORD"
+              echo "ANDROID_RELEASE_SIGNED=true"
+            } >> "$GITHUB_ENV"
+            echo "Persistent release signing key validated."
+          else
+            echo "ANDROID_KEYSTORE_BASE64 / password / alias secrets are incomplete."
+            echo "The release AAB will be built unsigned. Add the four Android signing secrets for a Play-uploadable AAB."
+            echo "ANDROID_RELEASE_SIGNED=false" >> "$GITHUB_ENV"
+          fi
+
+      - name: Build native Android APK and release AAB with Gradle (final verification)
+        run: |
+          gradle -p android-app assembleDebug assembleRelease bundleRelease --no-daemon
+
+      - name: Verify APK and AAB contain the packaged Kotlin application
+        shell: bash
+        run: |
+          set -euo pipefail
+          DEBUG_APK="$(find android-app/app/build/outputs/apk/debug -type f -name '*.apk' -print -quit)"
+          RELEASE_APK="$(find android-app/app/build/outputs/apk/release -type f -name '*.apk' -print -quit)"
+          AAB="$(find android-app/app/build/outputs/bundle/release -type f -name '*.aab' -print -quit)"
+          test -s "$DEBUG_APK"
+          test -s "$RELEASE_APK"
+          test -s "$AAB"
+          unzip -Z1 "$DEBUG_APK" | grep -q 'assets/www/kotlin-web.js'
+          unzip -Z1 "$RELEASE_APK" | grep -q 'assets/www/kotlin-web.js'
+          unzip -Z1 "$AAB" | grep -q 'base/assets/www/kotlin-web.js'
+          unzip -Z1 "$DEBUG_APK" | grep -q 'assets/www/auth-config.js'
+          unzip -Z1 "$AAB" | grep -q 'base/assets/www/auth-config.js'
+          echo "Native APK and AAB contain the compiled Kotlin application and Supabase configuration."
+          if [ "${ANDROID_RELEASE_SIGNED:-false}" = "true" ]; then
+            jarsigner -verify -verbose -certs "$AAB" >/dev/null
+            echo "Release AAB signature verified."
+          else
+            echo "::warning::Release AAB built but unsigned; it cannot be uploaded to Google Play until signing secrets are configured."
+          fi
+          ls -lh "$DEBUG_APK" "$RELEASE_APK" "$AAB"
+
+      - name: Upload native APK and AAB artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: NEPSE-Pulse-Native-Kotlin-Android
+          path: |
+            android-app/app/build/outputs/apk/debug/*.apk
+            android-app/app/build/outputs/apk/release/*.apk
+            android-app/app/build/outputs/bundle/release/*.aab
+          if-no-files-found: warn
+          retention-days: 14
