@@ -1173,6 +1173,9 @@ fun stockXrayScreen(symbol: String = ""): HTMLElement {
 
 // ---------------------------------------------------------------- sectors
 
+var sectorConstituentSeed: String = ""
+fun openSectorConstituents(name: String) { sectorConstituentSeed = name; go("sectors") }
+
 fun sectorsScreen(): HTMLElement {
     val root = el("div", "screen")
     root.appendChild(pageHead(
@@ -1183,7 +1186,8 @@ fun sectorsScreen(): HTMLElement {
     val body = el("div", "screen-body")
     root.appendChild(body)
     val detailHost = el("div", "sector-detail")
-    var selected = ""
+    var selected = sectorConstituentSeed
+    sectorConstituentSeed = ""
     var paintDetail: (String) -> Unit = { _ -> }
 
     fun paint() {
@@ -1213,7 +1217,7 @@ fun sectorsScreen(): HTMLElement {
                 if (advancing != null && declining != null) {
                     tile.appendChild(el("span", "heat-breadth", integer(advancing) + " up · " + integer(declining) + " down"))
                 }
-                tile.onClick { selected = name; paintDetail(name) }
+                tile.onClick { openSectorChart(name) }
                 grid.appendChild(tile)
             }
         }
