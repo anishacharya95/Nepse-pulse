@@ -679,6 +679,18 @@ fun normalizeBars(input: List<Bar>): List<Bar> {
     return merged
 }
 
+/**
+ * The dashboard index chart must end at the same official value shown beside
+ * it. Reject stale/previous-session series rather than rendering a plausible
+ * but unrelated curve. A small tolerance allows normal collector latency.
+ */
+fun indexSeriesMatchesClose(input: List<Bar>, expectedClose: Double?): Boolean {
+    if (expectedClose == null || !expectedClose.isFinite() || expectedClose <= 0.0) return false
+    val last = normalizeBars(input).lastOrNull() ?: return false
+    val tolerance = max(0.5, abs(expectedClose) * 0.001)
+    return abs(last.close - expectedClose) <= tolerance
+}
+
 fun loadHistory(
     symbol: String,
     resolution: String = "D",
