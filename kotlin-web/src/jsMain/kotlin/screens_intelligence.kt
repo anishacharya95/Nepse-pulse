@@ -6,6 +6,16 @@ import kotlin.math.sqrt
 
 private const val CDSC_IPO_RESULT_URL = "https://iporesult.cdsc.com.np/"
 
+private fun intelligenceField(label: String, input: HTMLElement): HTMLElement {
+    val wrap = el("div", "tool-field")
+    wrap.appendChild(el("span", "tool-label", label))
+    wrap.appendChild(input)
+    return wrap
+}
+
+private fun intelligenceNote(message: String, tone: String = "neutral"): HTMLElement =
+    el("p", "tool-note tone-" + tone, message)
+
 private fun intelligenceCard(title: String, hint: String): HTMLElement {
     val node = card("intelligence-card")
     node.appendChild(cardHead(title, hint))
@@ -71,7 +81,7 @@ fun ipoResultCheckerScreen(): HTMLElement {
     }
     actions.appendChild(copy)
     actions.appendChild(open)
-    panel.appendChild(toolField("BOID", input))
+    panel.appendChild(intelligenceField("BOID", input))
     panel.appendChild(status)
     panel.appendChild(actions)
     body.appendChild(panel)
@@ -82,7 +92,7 @@ fun ipoResultCheckerScreen(): HTMLElement {
     steps.appendChild(el("li", "", "Paste your BOID into the official form and complete the displayed verification."))
     steps.appendChild(el("li", "", "Submit the form to see the allotment result published by the issue manager."))
     guide.appendChild(steps)
-    guide.appendChild(noteLine("NEPSE Pulse does not scrape, proxy or store IPO allotment results. CDSC restricts third-party result checking; use only its official portal. Never enter your MeroShare password, transaction PIN, bank PIN or OTP here.", "neutral"))
+    guide.appendChild(intelligenceNote("NEPSE Pulse does not scrape, proxy or store IPO allotment results. CDSC restricts third-party result checking; use only its official portal. Never enter your MeroShare password, transaction PIN, bank PIN or OTP here.", "neutral"))
     val official = el("a", "official-source-link", "Open CDSC IPO Result website ↗")
     official.setAttribute("href", CDSC_IPO_RESULT_URL)
     official.setAttribute("target", "_blank")
@@ -151,8 +161,8 @@ fun fundamentalScannerScreen(): HTMLElement {
     targetPe.min = "1"
     val search = actionButton("Analyse fundamentals", "primary", "search") {}
     val controlsGrid = el("div", "tool-grid")
-    controlsGrid.appendChild(toolField("NEPSE symbol", symbol))
-    controlsGrid.appendChild(toolField("Assumed fair P/E multiple", targetPe))
+    controlsGrid.appendChild(intelligenceField("NEPSE symbol", symbol))
+    controlsGrid.appendChild(intelligenceField("Assumed fair P/E multiple", targetPe))
     controls.appendChild(controlsGrid)
     controls.appendChild(search)
     body.appendChild(controls)
@@ -424,7 +434,7 @@ fun dailyMarketReportScreen(): HTMLElement {
             val png = drawDailyReport(data)
             state.innerHTML = ""
             if (png == null) {
-                state.appendChild(noteLine("The report image could not be generated on this device.", "down"))
+                state.appendChild(intelligenceNote("The report image could not be generated on this device.", "down"))
             } else {
                 image.asDynamic().src = png
                 image.style.display = "block"
@@ -435,11 +445,11 @@ fun dailyMarketReportScreen(): HTMLElement {
                     anchor.download = "nepse-pulse-daily-report.png"
                     anchor.click()
                 }
-                state.appendChild(noteLine("PNG ready · " + data.date + " · " + data.moodLabel, "neutral"))
+                state.appendChild(intelligenceNote("PNG ready · " + data.date + " · " + data.moodLabel, "neutral"))
             }
         }, onError = { message ->
             state.innerHTML = ""
-            state.appendChild(noteLine("Market report unavailable: " + message, "down"))
+            state.appendChild(intelligenceNote("Market report unavailable: " + message, "down"))
         })
     }
     actions.appendChild(refresh)
@@ -456,7 +466,7 @@ fun dailyMarketReportScreen(): HTMLElement {
         val png = drawDailyReport(data)
         state.innerHTML = ""
         if (png == null) {
-            state.appendChild(noteLine("Could not create the PNG on this device.", "down"))
+            state.appendChild(intelligenceNote("Could not create the PNG on this device.", "down"))
         } else {
             image.asDynamic().src = png
             image.style.display = "block"
@@ -467,7 +477,7 @@ fun dailyMarketReportScreen(): HTMLElement {
                 anchor.download = "nepse-pulse-daily-report.png"
                 anchor.click()
             }
-            state.appendChild(noteLine("PNG generated automatically · " + data.date + " · " + data.moodLabel, "neutral"))
+            state.appendChild(intelligenceNote("PNG generated automatically · " + data.date + " · " + data.moodLabel, "neutral"))
         }
     }, onError = { message ->
         state.innerHTML = ""
