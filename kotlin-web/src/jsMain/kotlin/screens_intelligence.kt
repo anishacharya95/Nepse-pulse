@@ -424,6 +424,29 @@ private fun reportData(payload: dynamic, indexBars: List<Bar> = emptyList()): Da
     )
 }
 
+// Android System WebView versions differ: CanvasRenderingContext2D.roundRect
+// is not available in some embedded Chromium builds. Keep the report renderer
+// compatible by drawing the same rounded path with quadratic curves as fallback.
+private fun reportRoundRect(ctx: dynamic, x: Double, y: Double, width: Double, height: Double, radius: Double) {
+    val nativeRoundRect = ctx.roundRect
+    if (nativeRoundRect != null && nativeRoundRect != undefined) {
+        ctx.roundRect(x, y, width, height, radius)
+        return
+    }
+    val r = radius.coerceAtMost(kotlin.math.min(width, height) / 2.0)
+    ctx.beginPath()
+    ctx.moveTo(x + r, y)
+    ctx.lineTo(x + width - r, y)
+    ctx.quadraticCurveTo(x + width, y, x + width, y + r)
+    ctx.lineTo(x + width, y + height - r)
+    ctx.quadraticCurveTo(x + width, y + height, x + width - r, y + height)
+    ctx.lineTo(x + r, y + height)
+    ctx.quadraticCurveTo(x, y + height, x, y + height - r)
+    ctx.lineTo(x, y + r)
+    ctx.quadraticCurveTo(x, y, x + r, y)
+    ctx.closePath()
+}
+
 private fun drawDailyReport(data: DailyReportData, logo: dynamic = null): String? {
     return try {
         val canvas = document.createElement("canvas").asDynamic()
@@ -452,7 +475,7 @@ private fun drawDailyReport(data: DailyReportData, logo: dynamic = null): String
 
         ctx.fillStyle = "#14283e"
         ctx.beginPath()
-        ctx.roundRect(64, 180, 952, 270, 28)
+        reportRoundRect(ctx, 64.0, 180.0, 952.0, 270.0, 28.0)
         ctx.fill()
         ctx.fillStyle = "#9bb0c7"
         ctx.font = "bold 20px Arial"
@@ -474,7 +497,7 @@ private fun drawDailyReport(data: DailyReportData, logo: dynamic = null): String
 
         ctx.fillStyle = "#14283e"
         ctx.beginPath()
-        ctx.roundRect(64, 485, 952, 250, 24)
+        reportRoundRect(ctx, 64.0, 485.0, 952.0, 250.0, 24.0)
         ctx.fill()
         ctx.fillStyle = "#f2f7ff"
         ctx.font = "bold 25px Arial"
@@ -500,10 +523,10 @@ private fun drawDailyReport(data: DailyReportData, logo: dynamic = null): String
 
         ctx.fillStyle = "#14283e"
         ctx.beginPath()
-        ctx.roundRect(64, 770, 455, 355, 24)
+        reportRoundRect(ctx, 64.0, 770.0, 455.0, 355.0, 24.0)
         ctx.fill()
         ctx.beginPath()
-        ctx.roundRect(561, 770, 455, 355, 24)
+        reportRoundRect(ctx, 561.0, 770.0, 455.0, 355.0, 24.0)
         ctx.fill()
         ctx.font = "bold 25px Arial"
         ctx.fillStyle = "#2ed49d"; ctx.fillText("TOP GAINERS", 96, 820)
@@ -540,7 +563,7 @@ private fun drawDailyReport(data: DailyReportData, logo: dynamic = null): String
             val x = 64 + i * 322
             val (heading, rows, kind) = activityPanels[i]
             ctx.fillStyle = "#14283e"
-            ctx.beginPath(); ctx.roundRect(x, 1280, 300, 500, 20); ctx.fill()
+            ctx.beginPath(); reportRoundRect(ctx, x.toDouble(), 1280.0, 300.0, 500.0, 20.0); ctx.fill()
             ctx.fillStyle = "#f2f7ff"; ctx.font = "bold 20px Arial"
             ctx.fillText(heading, x + 20, 1320)
             ctx.font = "bold 18px Arial"
@@ -560,7 +583,7 @@ private fun drawDailyReport(data: DailyReportData, logo: dynamic = null): String
         }
 
         ctx.fillStyle = "#14283e"
-        ctx.beginPath(); ctx.roundRect(64, 1820, 952, 250, 22); ctx.fill()
+        ctx.beginPath(); reportRoundRect(ctx, 64.0, 1820.0, 952.0, 250.0, 22.0); ctx.fill()
         ctx.fillStyle = "#f2f7ff"; ctx.font = "bold 24px Arial"
         ctx.fillText("NEPSE TECHNICAL SNAPSHOT", 96, 1865)
         val tech = data.technical
