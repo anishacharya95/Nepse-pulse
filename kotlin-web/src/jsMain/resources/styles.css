@@ -1413,3 +1413,10 @@ body.native-app .toast-host { bottom: 82px; }
 @media (max-width: 760px) {
   .news-list { grid-template-columns: 1fr; }
 }
+
+
+/* User-selectable text color controls */
+.text-color-choices { display: flex; flex-wrap: wrap; gap: 9px; margin-top: 12px; }
+.text-color-swatch { width: 30px; height: 30px; border: 2px solid var(--border); border-radius: 50%; cursor: pointer; box-shadow: 0 0 0 2px var(--surface); }
+.text-color-swatch:focus-visible { outline: 2px solid var(--accent-2); outline-offset: 3px; }
+.text-color-preview { font-weight: 650; border: 1px solid var(--border); }
