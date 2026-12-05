@@ -371,5 +371,4 @@ fun shareReport() {
         toast("Sharing failed.", "error")
     }
 }
-EOF
-echo done
+
