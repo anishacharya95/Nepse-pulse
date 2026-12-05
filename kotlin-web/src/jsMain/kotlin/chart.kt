@@ -69,6 +69,28 @@ class NpKChart(
     var intervalLabel: String = "D"
 
     private var bars: List<Bar> = emptyList()
+    private var candleStyle: String = "STANDARD"
+    private fun displayBars(): List<Bar> {
+        if (candleStyle != "HEIKIN_ASHI" || bars.isEmpty()) return bars
+        val out = ArrayList<Bar>(bars.size)
+        var previousOpen = 0.0
+        var previousClose = 0.0
+        bars.forEachIndexed { index, bar ->
+            val haClose = (bar.open + bar.high + bar.low + bar.close) / 4.0
+            val haOpen = if (index == 0) (bar.open + bar.close) / 2.0 else (previousOpen + previousClose) / 2.0
+            val haHigh = max(bar.high, max(haOpen, haClose))
+            val haLow = min(bar.low, min(haOpen, haClose))
+            out.add(bar.copy(open = haOpen, high = haHigh, low = haLow, close = haClose))
+            previousOpen = haOpen
+            previousClose = haClose
+        }
+        return out
+    }
+    fun setCandleStyle(style: String) {
+        candleStyle = if (style == "HEIKIN_ASHI") "HEIKIN_ASHI" else "STANDARD"
+        draw()
+    }
+
     private var indicatorSet: Set<String> = linkedSetOf("EMA20", "VOL")
     private var viewCount = 0
     private var viewEnd = 0
@@ -238,7 +260,7 @@ class NpKChart(
         if (bars.isEmpty()) return emptyList()
         val end = viewEnd.coerceIn(0, bars.size)
         val start = max(0, end - viewCount)
-        return if (end <= start) emptyList() else bars.subList(start, end)
+        val source = displayBars()\n        return if (end <= start) emptyList() else source.subList(start, end)
     }
 
     private fun visibleStart(): Int {
@@ -252,12 +274,12 @@ class NpKChart(
         if (symbol.isNotBlank()) parts.add(symbol)
         if (rangeLabel.isNotBlank()) parts.add(rangeLabel)
         parts.add(intervalLabel)
-        legend.textContent = parts.joinToString(" · ")
+        if (candleStyle == "HEIKIN_ASHI") parts.add("Heikin-Ashi")\n        legend.textContent = parts.joinToString(" · ")
         if (bar == null) {
             ohlcLine.textContent = ""
             return
         }
-        val previous = if (index > 0) bars.getOrNull(index - 1)?.close else null
+        val previous = if (index > 0) displayBars().getOrNull(index - 1)?.close else null
         val change = if (previous != null && previous != 0.0) (bar.close - previous) / previous * 100.0 else null
         ohlcLine.textContent = ""
         ohlcLine.appendChild(el("span", "kchart-ohlc-item", "O " + price(bar.open)))
@@ -309,12 +331,12 @@ class NpKChart(
         val volumeTop = priceTop + priceHeight + 6.0
 
         val start = visibleStart()
-        val closes = closesOf(bars)
+        val chartBars = displayBars()\n        val closes = closesOf(chartBars)
         val overlayValues = ArrayList<Double>()
         val ema20 = if ("EMA20" in indicatorSet) emaSeries(closes, 20) else null
         val ema50 = if ("EMA50" in indicatorSet) emaSeries(closes, 50) else null
         val sma200 = if ("SMA200" in indicatorSet) smaSeries(closes, 200) else null
-        val vwap = if ("VWAP" in indicatorSet) vwapSeries(bars) else null
+        val vwap = if ("VWAP" in indicatorSet) vwapSeries(chartBars) else null
         val bollinger = if ("BB" in indicatorSet) bollingerSeries(closes, 20, 2.0) else null
         if (bollinger != null) {
             for (i in start until start + visible.size) {
@@ -446,7 +468,7 @@ class NpKChart(
 
         // support / resistance from swing pivots
         if ("SR" in indicatorSet && bars.size > 20) {
-            val windowBars = bars.subList(0, start + visible.size)
+            val windowBars = chartBars.subList(0, start + visible.size)
             val resistance = fitLine(windowBars, pivotHighs(windowBars), true)?.project(windowBars.size - 1)
             val support = fitLine(windowBars, pivotLows(windowBars), false)?.project(windowBars.size - 1)
             fun level(value: Double?, label: String, color: String) {
