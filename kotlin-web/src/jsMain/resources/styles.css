@@ -1399,3 +1399,17 @@ body.native-app .toast-host { bottom: 82px; }
 .screener-result-count { color:var(--muted); font-size:12px; font-weight:650; }
 @media (max-width:760px) { .screener-filter-grid { grid-template-columns:repeat(2,minmax(0,1fr)); } }
 @media (max-width:420px) { .screener-filter-grid { grid-template-columns:1fr; } }
+
+
+/* ---------------------------------------------------------------- news feed */
+.news-digest-card { border-color: var(--accent); }
+.news-digest-headline { font-size: 17px; font-weight: 750; letter-spacing: -.02em; margin: 10px 0 6px; }
+.news-notification-card { display: flex; flex-direction: column; gap: 10px; }
+.news-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.news-article-card { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.news-article-meta { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.news-article-title { line-height: 1.45; font-size: 14px; }
+.news-article-card .action-button { align-self: flex-start; margin-top: auto; }
+@media (max-width: 760px) {
+  .news-list { grid-template-columns: 1fr; }
+}
