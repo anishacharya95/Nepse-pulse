@@ -513,9 +513,36 @@ fun summaryDouble(payload: dynamic, vararg labels: String): Double? {
 }
 
 fun marketBreadth(payload: dynamic): Triple<Int?, Int?, Int?> {
-    // Recalculate from unique, verified LTP/previous-close pairs. Do not trust
-    // a provider's pre-aggregated breadth totals when the individual securities
-    // disagree with them.
+    // Prefer the backend's explicitly verified exchange summary. Partial
+    // client quote slices must never be presented as full-market breadth.
+    val provider = pick(payload, "breadth")
+    val providerAdv = num(pick(provider, "advancing", "advancers"))
+    val providerDec = num(pick(provider, "declining", "decliners"))
+    val providerFlat = num(pick(provider, "unchanged", "unchangedCount", "flat"))
+    val providerComplete = payload?.breadthComplete == true
+    if (providerComplete &&
+        providerAdv != null && providerDec != null && providerFlat != null &&
+        providerAdv >= 0.0 && providerDec >= 0.0 && providerFlat >= 0.0) {
+        val total = providerAdv + providerDec + providerFlat
+        val universe = num(pick(payload, "breadthUniverse", "listedSymbols"))
+        if (total > 0.0 && (universe == null || total <= universe)) {
+            return Triple(providerAdv.toInt(), providerDec.toInt(), providerFlat.toInt())
+        }
+    }
+
+    // Only derive a complete market count when the quote feed confirms it
+    // covers the listed universe. Never count an incomplete liquid-stock slice
+    // as though it represented every listed security.
+    val diagnostics = pick(payload, "diagnostics")
+    val coveredRows = num(pick(diagnostics, "coveredRows"))
+        ?: num(pick(payload, "liveCount"))
+        ?: rowsOf(payload?.live).size.toDouble()
+    val universe = num(pick(payload, "breadthUniverse"))
+        ?: num(pick(diagnostics, "listedSymbols"))
+    if (universe == null || coveredRows < universe || Ctx.quotes.isEmpty()) {
+        return Triple(null, null, null)
+    }
+
     val seen = HashSet<String>()
     var up = 0
     var down = 0
@@ -523,14 +550,11 @@ fun marketBreadth(payload: dynamic): Triple<Int?, Int?, Int?> {
     for (quote in Ctx.quotes) {
         val symbol = quote.symbol.trim().uppercase()
         if (symbol.isBlank() || symbol == "—" || !seen.add(symbol)) continue
-        val last = quote.ltp ?: continue
-        val previous = quote.prev ?: continue
-        if (last <= 0.0 || previous <= 0.0) continue
-        val delta = last - previous
-        when {
-            delta > 0.0000001 -> up++
-            delta < -0.0000001 -> down++
-            else -> flat++
+        when (quote.move) {
+            Move.UP -> up++
+            Move.DOWN -> down++
+            Move.FLAT -> flat++
+            Move.UNKNOWN -> Unit
         }
     }
     return if (up + down + flat > 0) Triple(up, down, flat) else Triple(null, null, null)
