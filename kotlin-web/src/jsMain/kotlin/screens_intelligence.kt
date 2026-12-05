@@ -166,7 +166,7 @@ fun fundamentalScannerScreen(): HTMLElement {
     root.appendChild(body)
 
     val controls = intelligenceCard("Find a listed company", "Search one symbol at a time to avoid sending hundreds of expensive financial-report requests.")
-    val symbol = field("Enter symbol, e.g. NABIL", "text")
+    val symbol = field("Symbols separated by commas, e.g. NABIL, NICA, SCB", "text")
     symbol.value = currentSymbol
     symbol.setAttribute("autocapitalize", "characters")
     val targetPe = field("Target P/E", "number", "15")
@@ -176,6 +176,7 @@ fun fundamentalScannerScreen(): HTMLElement {
     val controlsGrid = el("div", "tool-grid")
     controlsGrid.appendChild(intelligenceField("NEPSE symbol", symbol))
     controlsGrid.appendChild(intelligenceField("Assumed fair P/E multiple", targetPe))
+    controls.appendChild(el("p", "muted small", "Scan up to 10 symbols per run. Requests are processed one at a time to avoid overloading the market data service."))
     controls.appendChild(controlsGrid)
     controls.appendChild(search)
     body.appendChild(controls)
@@ -185,10 +186,17 @@ fun fundamentalScannerScreen(): HTMLElement {
     body.appendChild(result)
 
     fun analyse() {
-        val code = symbol.value.trim().uppercase()
+        val codes = symbol.value.split(",", " ", "\n", "\t")
+            .map { it.trim().uppercase() }
+            .filter { it.isNotBlank() }
+            .distinct()
         val multiple = num(targetPe.value)
-        if (!code.matches(Regex("[A-Z0-9]{2,12}"))) {
-            toast("Enter a valid NEPSE stock symbol.", "warning")
+        if (codes.isEmpty() || codes.any { !it.matches(Regex("[A-Z0-9]{2,12}")) }) {
+            toast("Enter valid NEPSE symbols, separated by commas.", "warning")
+            return
+        }
+        if (codes.size > 10) {
+            toast("Scan up to 10 symbols at a time.", "warning")
             return
         }
         if (multiple == null || multiple <= 0 || multiple > 100) {
@@ -196,21 +204,30 @@ fun fundamentalScannerScreen(): HTMLElement {
             return
         }
         result.innerHTML = ""
-        result.appendChild(loadingState("Loading reported fundamentals for " + code + "…"))
-        Http.get("/api/fundamentals/" + encode(code), ttlMs = 300_000.0, timeoutMs = 55_000, force = true, onData = { payload ->
-            result.innerHTML = ""
-            val fundamentals = parseFundamentals(code, payload)
-            if (fundamentals.latest == null && fundamentals.annual == null && fundamentals.reports.isEmpty()) {
-                result.appendChild(emptyState("No verified financial report", "The connected source returned no usable financial statements for " + code + ". Fair value is not calculated from missing data."))
-            } else {
-                result.appendChild(fairValuePanel(fundamentals, multiple))
-                val report = fundamentalsView(code, payload)
-                result.appendChild(report)
+        result.appendChild(loadingState("Scanning " + codes.size + " stock(s) using reported fundamentals…"))
+        fun loadNext(index: Int) {
+            if (index >= codes.size) {
+                val loading = result.querySelector(".state-panel")
+                loading?.remove()
+                if (result.children.length == 0) result.appendChild(emptyState("No usable fundamentals", "The connected source returned no financial reports for these symbols."))
+                return
             }
-        }, onError = { message ->
-            result.innerHTML = ""
-            result.appendChild(emptyState("Fundamentals unavailable", message))
-        })
+            val code = codes[index]
+            Http.get("/api/fundamentals/" + encode(code), ttlMs = 300_000.0, timeoutMs = 55_000, onData = { payload ->
+                val fundamentals = parseFundamentals(code, payload)
+                if (fundamentals.latest == null && fundamentals.annual == null && fundamentals.reports.isEmpty()) {
+                    result.appendChild(intelligenceNote(code + ": no verified financial report returned; valuation skipped.", "unknown"))
+                } else {
+                    result.appendChild(fairValuePanel(fundamentals, multiple))
+                    if (codes.size == 1) result.appendChild(fundamentalsView(code, payload))
+                }
+                loadNext(index + 1)
+            }, onError = { message ->
+                result.appendChild(intelligenceNote(code + ": fundamentals unavailable — " + message, "down"))
+                loadNext(index + 1)
+            })
+        }
+        loadNext(0)
     }
     search.onClick { analyse() }
     symbol.addEventListener("keydown", { event -> if (event.asDynamic().key == "Enter") analyse() })
