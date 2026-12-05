@@ -56,9 +56,13 @@ private fun sectorPoints(payload: dynamic): List<SectorChartPoint> {
 }
 private fun sectorRangePoints(points: List<SectorChartPoint>, range: String): List<SectorChartPoint> {
     if (points.isEmpty() || range == "ALL") return points
+    // Sector and NEPSE historical feeds are daily observations. 1D therefore
+    // means the latest completed session, shown against its previous close;
+    // it does not pretend to be a minute-by-minute intraday feed.
+    if (range == "1D") return points.takeLast(2)
     val days = when (range) { "1W" -> 7; "1M" -> 31; "3M" -> 93; "6M" -> 186; else -> 366 }
     val filtered = points.filter { it.time >= nowMs() - days * 86_400_000.0 }
-    return filtered
+    return if (filtered.size >= 2) filtered else points.takeLast(if (range == "1W") 5 else 2)
 }
 fun openSectorChart(name: String) { sectorChartSeed = name; currentSymbol = ""; go("charts") }
 
@@ -152,10 +156,10 @@ fun advancedChartScreen(): HTMLElement {
             zoom.appendChild(actionButton("Replay this symbol", "ghost", "clock") { replaySymbolSeed = symbol; go("replay") })
             chartControls.appendChild(zoom)
         } else {
-            val options = sectors.mapNotNull { row ->
+            val options = (listOf("NEPSE Index" to "NEPSE Index") + sectors.mapNotNull { row ->
                 val name = text(pick(row, "sector", "name")) ?: return@mapNotNull null
                 name to name
-            }.distinct().sortedBy { it.second }
+            }).distinct().sortedBy { if (it.first == "NEPSE Index") "" else it.second }
             val row = el("div", "toolbar")
             if (options.isNotEmpty()) row.appendChild(selectField(options, selectedSector) { value ->
                 selectedSector = value; comparedSectors.clear(); loadSector()
@@ -164,11 +168,11 @@ fun advancedChartScreen(): HTMLElement {
             chartControls.appendChild(row)
             chartControls.appendChild(actionButton("View sector constituents", "secondary", "list") { if (selectedSector.isNotBlank()) openSectorConstituents(selectedSector) })
             val periods = el("div", "chart-ranges")
-            for ((key, label) in listOf("1W" to "1W", "1M" to "1M", "3M" to "3M", "6M" to "6M", "1Y" to "1Y", "ALL" to "All")) {
+            for ((key, label) in listOf("1D" to "1D", "1W" to "1W", "1M" to "1M", "3M" to "3M", "6M" to "6M", "1Y" to "1Y", "ALL" to "All")) {
                 periods.appendChild(chipButton(label, sectorRange == key) { sectorRange = key; paintMode(); loadSector() })
             }
             chartControls.appendChild(periods)
-            chartControls.appendChild(el("p", "muted small", "Compare sectors · select two or more to compare relative performance rebased to 100"))
+            chartControls.appendChild(el("p", "muted small", "Compare NEPSE Index with any sector index, or compare multiple sectors · select two or more to rebase each series to 100"))
             val compare = el("div", "chart-toggles")
             for (item in sectors) {
                 val name = text(pick(item, "sector", "name")) ?: continue
@@ -214,6 +218,12 @@ fun advancedChartScreen(): HTMLElement {
         stockChart.destroy()
         chartHost.innerHTML = ""
         fun loadOne(name: String, done: (List<SectorChartPoint>) -> Unit) {
+            if (name == "NEPSE Index") {
+                Http.get("/api/history?index=58", ttlMs = 300_000.0, timeoutMs = 35_000, onData = { payload ->
+                    done(sectorRangePoints(sectorPoints(payload), sectorRange))
+                }, onError = { done(emptyList()) })
+                return
+            }
             val row = sectors.firstOrNull { text(pick(it, "sector", "name")) == name }
             val id = num(pick(row, "indexId"))?.toInt()
             if (id == null) { done(emptyList()); return }
