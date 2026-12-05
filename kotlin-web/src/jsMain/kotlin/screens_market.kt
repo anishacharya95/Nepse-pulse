@@ -92,15 +92,15 @@ fun marketStatCards(payload: dynamic): HTMLElement {
     return grid
 }
 
-fun moverRow(quote: Quote, positiveList: Boolean): HTMLElement {
-    val rawPercent = quote.pct ?: if (quote.change != null && quote.prev != null && quote.prev > 0.0) quote.change / quote.prev * 100.0 else null
-    val signedPercent = rawPercent?.let { if (positiveList) abs(it) else -abs(it) }
-    val tone = if (positiveList) "up" else "down"
-    val row = el("div", "mover-row")
-    row.appendChild(el("span", "mover-symbol", quote.symbol))
+fun moverRow(quote: Quote): HTMLElement {
+    // Always colour the security from its own verified quote direction. The
+    // list it came from is not authoritative: providers can mis-sort movers.
+    val tone = quote.tone
+    val row = el("div", "mover-row tone-$tone")
+    row.appendChild(el("span", "mover-symbol tone-$tone", quote.symbol))
     row.appendChild(el("span", "mover-name", quote.name))
-    row.appendChild(el("span", "mover-price", price(quote.ltp)))
-    row.appendChild(el("span", "mover-change $tone", percent(signedPercent)))
+    row.appendChild(el("span", "mover-price tone-$tone", price(quote.ltp)))
+    row.appendChild(el("span", "mover-change tone-$tone", percent(quote.changePercent)))
     row.onClick { openSymbol(quote.symbol) }
     return row
 }
@@ -111,7 +111,7 @@ fun moversCard(title: String, hint: String, rows: List<Quote>, positive: Boolean
     if (rows.isEmpty()) {
         panel.appendChild(emptyState("No verified movers", "The provider did not return a verified ${if (positive) "gainer" else "loser"} list for this session."))
     } else {
-        for (quote in rows.take(6)) panel.appendChild(moverRow(quote, positive))
+        for (quote in rows.take(6)) panel.appendChild(moverRow(quote))
     }
     return panel
 }
@@ -197,22 +197,26 @@ fun loadTransactionCounts(force: Boolean = false, onDone: (Boolean, String?) -> 
             val rows = rowsOf(payload?.data)
             val complete = payload?.complete == true
             val found = LinkedHashMap<String, Int>()
-            if (complete) {
-                for (row in rows) {
-                    val symbol = text(pick(row, "symbol", "stockSymbol", "ticker"))?.uppercase() ?: continue
-                    val count = num(pick(row, "transactions", "transactionCount", "totalTransactions"))?.toInt() ?: continue
-                    if (symbol.isNotBlank() && count >= 0) found[symbol] = count
-                }
+            // The backend returns genuine counts while its daily collector is
+            // still running, with complete=false until the final row-count
+            // marker is written. The old client discarded all those real rows,
+            // leaving Top transactions empty for the entire collection window.
+            // Show available verified rows immediately and label partial data.
+            for (row in rows) {
+                val symbol = text(pick(row, "symbol", "stockSymbol", "ticker"))?.uppercase() ?: continue
+                val count = num(pick(row, "transactions", "transactionCount", "totalTransactions"))?.toInt() ?: continue
+                if (symbol.isNotBlank() && count > 0) found[symbol] = count
             }
-            if (complete && found.isNotEmpty()) {
+            if (found.isNotEmpty()) {
                 TransactionStats.counts = found.toMap()
                 TransactionStats.sessionDate = text(pick(payload, "businessDate")) ?: TransactionStats.sessionDate
-                TransactionStats.error = null
+                TransactionStats.error = if (complete) null else
+                    "Partial verified floorsheet counts: " + found.size + " securities so far. The backend has not marked this session complete."
             } else {
                 TransactionStats.error = if (TransactionStats.counts.isNotEmpty()) {
-                    "Showing the last verified completed-session snapshot; the provider has not marked a newer floorsheet complete."
+                    "Showing the last available verified floorsheet snapshot; a newer complete collection is not available yet."
                 } else {
-                    "The backend has not completed its verified daily floorsheet collection yet."
+                    "No transaction counts are stored yet. The floorsheet collector must collect and index real executed contracts."
                 }
             }
             TransactionStats.finish(TransactionStats.counts.isNotEmpty())
@@ -274,12 +278,12 @@ fun flowCard(
     val table = dataTable(listOf("SYMBOL / COMPANY", "LTP", metricHeader, "% CHANGE"), setOf(1, 2, 3))
     for (row in rows.take(6)) {
         val quote = row.quote
-        val symbolCell = el("div", "symbol-cell")
+        val symbolCell = el("div", "symbol-cell tone-" + quote.tone)
         symbolCell.appendChild(el("strong", "", quote.symbol))
         symbolCell.appendChild(el("small", "", quote.name.take(34)))
         table.row(listOf(
             symbolCell,
-            el("div", "mono", price(quote.ltp)),
+            el("div", "mono tone-" + quote.tone, price(quote.ltp)),
             el("div", "mono", row.metric),
             el("div", "mono tone-" + quote.tone, percent(quote.changePercent))
         )) { openSymbol(quote.symbol) }
@@ -300,12 +304,12 @@ fun openFlowList(title: String, metricHeader: String, rows: List<FlowRow>) {
             val table = dataTable(listOf("SYMBOL / COMPANY", "LTP", metricHeader, "% CHANGE"), setOf(1, 2, 3))
             for (row in rows.take(visible)) {
                 val quote = row.quote
-                val symbolCell = el("div", "symbol-cell")
+                val symbolCell = el("div", "symbol-cell tone-" + quote.tone)
                 symbolCell.appendChild(el("strong", "", quote.symbol))
                 symbolCell.appendChild(el("small", "", quote.name.take(40)))
                 table.row(listOf(
                     symbolCell,
-                    el("div", "mono", price(quote.ltp)),
+                    el("div", "mono tone-" + quote.tone, price(quote.ltp)),
                     el("div", "mono", row.metric),
                     el("div", "mono tone-" + quote.tone, percent(quote.changePercent))
                 )) { openSymbol(quote.symbol) }
@@ -538,7 +542,17 @@ fun dashboardScreen(): HTMLElement {
             // otherwise a new index value is drawn over an older chart.
             loadIntraday(force, onData = { bars ->
                 chartHost.innerHTML = ""
-                chartHost.appendChild(areaChart(bars, 156, intraday = true, trendChange = change ?: pct))
+                // Do not draw a previous-session/stale series beside a different
+                // official index close. This caused charts to show values near
+                // 2,627 while the dashboard index was around 2,608.
+                if (!indexSeriesMatchesClose(bars, close)) {
+                    chartHost.appendChild(emptyState(
+                        "Intraday chart data does not match the index",
+                        "The latest stored chart point does not match the current NEPSE index snapshot. The app will not display a misleading chart. Refresh after the backend publishes a matching session series."
+                    ))
+                } else {
+                    chartHost.appendChild(areaChart(bars, 156, intraday = true, trendChange = change ?: pct))
+                }
             }, onError = {
                 chartHost.innerHTML = ""
                 chartHost.appendChild(emptyState("Intraday chart unavailable", "The index snapshot series has no intraday points yet."))
@@ -547,10 +561,10 @@ fun dashboardScreen(): HTMLElement {
             wrap.appendChild(marketStatCards(payload))
 
             val movers = el("div", "grid-2")
-            val gainers = Ctx.quotes.filter { (it.change ?: it.pct ?: 0.0) > 0 }.sortedByDescending { it.pct ?: it.change ?: 0.0 }
-            val losers = Ctx.quotes.filter { (it.change ?: it.pct ?: 0.0) < 0 }.sortedBy { it.pct ?: it.change ?: 0.0 }
-            val apiGainers = quotesOf(payload?.gainers).filter { (it.change ?: it.pct ?: 0.0) > 0.0 }
-            val apiLosers = quotesOf(payload?.losers).filter { (it.change ?: it.pct ?: 0.0) < 0.0 }
+            val gainers = Ctx.quotes.filter { it.move == Move.UP }.sortedByDescending { it.changePercent ?: Double.NEGATIVE_INFINITY }
+            val losers = Ctx.quotes.filter { it.move == Move.DOWN }.sortedBy { it.changePercent ?: Double.POSITIVE_INFINITY }
+            val apiGainers = quotesOf(payload?.gainers).filter { it.move == Move.UP }.sortedByDescending { it.changePercent ?: Double.NEGATIVE_INFINITY }
+            val apiLosers = quotesOf(payload?.losers).filter { it.move == Move.DOWN }.sortedBy { it.changePercent ?: Double.POSITIVE_INFINITY }
             movers.appendChild(moversCard("Top gainers", "Strongest verified moves this session", if (apiGainers.isNotEmpty()) apiGainers else gainers, true))
             movers.appendChild(moversCard("Top losers", "Weakest verified moves this session", if (apiLosers.isNotEmpty()) apiLosers else losers, false))
             wrap.appendChild(movers)
