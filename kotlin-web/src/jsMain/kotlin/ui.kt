@@ -123,7 +123,20 @@ object Theme {
 }
 
 object UserTextColor {
-    private val presets = listOf("#E9F1FB", "#F8FAFC", "#C4B5FD", "#93C5FD", "#6EE7B7", "#FDE68A", "#FDA4AF", "#F9A8D4")
+    private val presets = listOf(
+        // Neutral
+        "#FFFFFF", "#F8FAFC", "#E2E8F0", "#CBD5E1", "#A1A1AA", "#D6D3D1",
+        // Blue and indigo
+        "#DBEAFE", "#BFDBFE", "#93C5FD", "#60A5FA", "#3B82F6", "#818CF8", "#A5B4FC",
+        // Purple and pink
+        "#E9D5FF", "#C4B5FD", "#A78BFA", "#F0ABFC", "#F9A8D4", "#FDA4AF", "#FB7185",
+        // Green and teal
+        "#D1FAE5", "#A7F3D0", "#6EE7B7", "#34D399", "#22C55E", "#5EEAD4", "#2DD4BF",
+        // Yellow, amber and orange
+        "#FEF3C7", "#FDE68A", "#FCD34D", "#FBBF24", "#FDBA74", "#FB923C",
+        // Cyan
+        "#CFFAFE", "#67E8F9", "#22D3EE"
+    )
 
     fun current(): String = Store.get("text-color") ?: ""
 
