@@ -1171,7 +1171,134 @@ fun stockXrayScreen(symbol: String = ""): HTMLElement {
     return root
 }
 
-// ---------------------------------------------------------------- sectors
+// ---------------------------------------------------------------- sector rotation intelligence
+
+private data class SectorRotationMetric(
+    val name: String,
+    val oneMonth: Double,
+    val threeMonthMonthly: Double,
+    val relativeStrength: Double,
+    val acceleration: Double,
+    val bucket: String
+)
+
+/**
+ * Sector rotation uses only verified daily index history. The 1M return is
+ * compared with the median sector return; acceleration compares that return
+ * with the 3M average monthly pace. Missing history is never treated as zero.
+ */
+private fun sectorRotationPanel(sectors: List<dynamic>): HTMLElement {
+    val panel = card("sector-rotation-card")
+    panel.appendChild(cardHead(
+        "Sector rotation map",
+        "1M relative strength vs 3M monthly pace · daily index history only"
+    ))
+    val status = el("p", "muted small", "Loading verified sector history…")
+    panel.appendChild(status)
+    val host = el("div", "sector-rotation-grid")
+    panel.appendChild(host)
+
+    val targets = sectors.mapNotNull { row ->
+        val name = text(pick(row, "sector", "name")) ?: return@mapNotNull null
+        val id = num(pick(row, "indexId"))?.toInt() ?: return@mapNotNull null
+        name to id
+    }.distinctBy { it.first }
+    val histories = LinkedHashMap<String, List<Double>>()
+    var cursor = 0
+
+    fun finish() {
+        val returns = histories.mapNotNull { (name, values) ->
+            if (values.size < 64) null
+            else {
+                val last = values.last()
+                val oneMonthBase = values[values.size - 22]
+                val threeMonthBase = values[values.size - 64]
+                if (last <= 0.0 || oneMonthBase <= 0.0 || threeMonthBase <= 0.0) null
+                else {
+                    val oneMonth = (last / oneMonthBase - 1.0) * 100.0
+                    val threeMonthMonthly = ((last / threeMonthBase - 1.0) * 100.0) / 3.0
+                    Triple(name, oneMonth, threeMonthMonthly)
+                }
+            }
+        }
+        if (returns.size < 2) {
+            status.textContent = "Insufficient verified daily history. Rotation is shown only when at least 3 months of observations are available."
+            host.appendChild(emptyState("Rotation unavailable", "The sector-history feed has not returned enough daily observations for a reliable comparison."))
+            return
+        }
+        val sorted = returns.map { it.second }.sorted()
+        val median = sorted[sorted.size / 2]
+        val metrics = returns.map { (name, oneMonth, threeMonthMonthly) ->
+            val relative = oneMonth - median
+            val acceleration = oneMonth - threeMonthMonthly
+            val bucket = when {
+                relative >= 0.0 && acceleration >= 0.0 -> "Leading"
+                relative >= 0.0 && acceleration < 0.0 -> "Weakening"
+                relative < 0.0 && acceleration >= 0.0 -> "Improving"
+                else -> "Lagging"
+            }
+            SectorRotationMetric(name, oneMonth, threeMonthMonthly, relative, acceleration, bucket)
+        }
+        status.textContent = metrics.size.toString() + " sectors with at least 64 verified daily observations · benchmark: median sector return"
+        host.innerHTML = ""
+        for (bucket in listOf("Leading", "Improving", "Weakening", "Lagging")) {
+            val items = metrics.filter { it.bucket == bucket }.sortedByDescending { it.relativeStrength }
+            val tone = when (bucket) {
+                "Leading" -> "up"
+                "Improving" -> "flat"
+                "Weakening" -> "flat"
+                else -> "down"
+            }
+            val group = el("div", "sector-rotation-quadrant quadrant-" + bucket.lowercase())
+            group.appendChild(el("div", "sector-rotation-title", bucket))
+            group.appendChild(el("div", "sector-rotation-caption", when (bucket) {
+                "Leading" -> "Above median · momentum accelerating"
+                "Improving" -> "Below median · momentum accelerating"
+                "Weakening" -> "Above median · momentum slowing"
+                else -> "Below median · momentum slowing"
+            }))
+            if (items.isEmpty()) {
+                group.appendChild(el("p", "muted small", "No sectors in this quadrant"))
+            } else {
+                for (item in items) {
+                    val line = el("button", "sector-rotation-item")
+                    val copy = el("span", "sector-rotation-copy")
+                    copy.appendChild(el("strong", "", item.name))
+                    copy.appendChild(el("small", "", "Relative " + percent(item.relativeStrength) + " · pace " + percent(item.threeMonthMonthly) + "/mo"))
+                    line.appendChild(copy)
+                    line.appendChild(el("span", "sector-rotation-return tone-" + toneOf(item.oneMonth), percent(item.oneMonth)))
+                    line.onClick { openSectorChart(item.name) }
+                    group.appendChild(line)
+                }
+            }
+            host.appendChild(group)
+        }
+        val foot = el("p", "muted small", "Method: 1M return vs the median of available sectors; acceleration is 1M return minus the average monthly pace over 3M. This is a relative-strength view, not a buy/sell signal.")
+        panel.appendChild(foot)
+    }
+
+    fun loadNext() {
+        if (cursor >= targets.size) {
+            finish()
+            return
+        }
+        val (name, id) = targets[cursor++]
+        Http.get("/api/sector-history?index_id=" + id, ttlMs = 300_000.0, timeoutMs = 35_000, onData = { payload ->
+            val values = rowsOf(payload?.data).mapNotNull { row ->
+                num(pick(row, "value", "indexValue", "close"))?.takeIf { it > 0.0 }
+            }
+            if (values.isNotEmpty()) histories[name] = values
+            loadNext()
+        }, onError = {
+            loadNext()
+        })
+    }
+    if (targets.isEmpty()) {
+        status.textContent = "Sector identifiers are unavailable."
+        host.appendChild(emptyState("Rotation unavailable", "The live sector feed did not provide index identifiers."))
+    } else loadNext()
+    return panel
+}
 
 var sectorConstituentSeed: String = ""
 fun openSectorConstituents(name: String) { sectorConstituentSeed = name; go("sectors") }
