@@ -1388,3 +1388,14 @@ body.native-app .toast-host { bottom: 82px; }
 .stock-heat-price { font-family:var(--font-mono); font-size:11px; color:var(--text-2); }
 .stock-heat-change { font-family:var(--font-mono); font-size:12px; font-weight:800; }
 .stock-heat-volume { color:var(--muted); font-size:9px; }
+
+
+/* Advanced live quote screener */
+.screener-filter-card, .screener-results-card { display:flex; flex-direction:column; gap:13px; }
+.screener-filter-grid { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:11px; }
+.screener-filter-field { display:flex; min-width:0; flex-direction:column; gap:6px; }
+.screener-filter-field input, .screener-filter-field select { width:100%; min-width:0; }
+.screener-controls { display:flex; align-items:center; flex-wrap:wrap; gap:9px; }
+.screener-result-count { color:var(--muted); font-size:12px; font-weight:650; }
+@media (max-width:760px) { .screener-filter-grid { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+@media (max-width:420px) { .screener-filter-grid { grid-template-columns:1fr; } }
