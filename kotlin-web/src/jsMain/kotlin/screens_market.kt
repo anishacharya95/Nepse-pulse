@@ -8,7 +8,7 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 
-private fun stockMiniSparkline(symbol: String, ltp: Double, tone: String): HTMLElement {
+private fun stockMiniSparkline(symbol: String, ltp: Double?, tone: String): HTMLElement {
     val host = el("div", "stock-mini-chart")
     val canvas = document.createElement("canvas") as HTMLCanvasElement
     canvas.width = 112
@@ -19,7 +19,8 @@ private fun stockMiniSparkline(symbol: String, ltp: Double, tone: String): HTMLE
     host.appendChild(canvas)
     fetchBars(symbol, "D", 20) { bars, _ ->
         if (canvas.parentElement != null && bars.isNotEmpty()) {
-            val values = bars.map { it.close }.filter { it.isFinite() && it > 0.0 }.takeLast(19) + ltp
+            val history = bars.map { it.close }.filter { it.isFinite() && it > 0.0 }.takeLast(19)
+            val values = if (ltp != null && ltp > 0.0) history + ltp else history
             if (values.size >= 2) {
                 val low = values.minOrNull() ?: 0.0
                 val high = values.maxOrNull() ?: 0.0
