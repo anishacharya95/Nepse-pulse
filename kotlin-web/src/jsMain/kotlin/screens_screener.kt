@@ -119,7 +119,7 @@ fun advancedStockScreenerScreen(): HTMLElement {
     results.appendChild(tableHost)
     body.appendChild(results)
 
-    paint = {
+    paint = paint@{
         tableHost.innerHTML = ""
         val parsedMinChange = num(minChange)
         val parsedMaxChange = num(maxChange)
