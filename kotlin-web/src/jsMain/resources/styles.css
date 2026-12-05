@@ -593,6 +593,13 @@ h3 { font-size: 14px; margin: 0; }
 .mover-change.up { color: var(--up) !important; }
 .mover-change.down { color: var(--down) !important; }
 .mover-change.flat { color: var(--flat) !important; }
+/* The ticker, company name and LTP follow the same verified market direction. */
+.mover-symbol.tone-up, .mover-price.tone-up { color: var(--up) !important; }
+.mover-symbol.tone-down, .mover-price.tone-down { color: var(--down) !important; }
+.mover-symbol.tone-flat, .mover-price.tone-flat { color: var(--flat) !important; }
+.symbol-cell.tone-up strong, .symbol-cell.tone-up small { color: var(--up) !important; }
+.symbol-cell.tone-down strong, .symbol-cell.tone-down small { color: var(--down) !important; }
+.symbol-cell.tone-flat strong, .symbol-cell.tone-flat small { color: var(--flat) !important; }
 
 .news-card { display: flex; flex-direction: column; }
 .news-body { display: flex; flex-direction: column; gap: 2px; }
