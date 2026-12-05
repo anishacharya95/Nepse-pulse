@@ -108,6 +108,25 @@ class MainActivity : Activity() {
         fun isInterstitialReady(): Boolean = interstitial != null
     }
 
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == 7301) {
+            val granted = grantResults.isNotEmpty() &&
+                grantResults[0] == PackageManager.PERMISSION_GRANTED
+            val state = if (granted) "enabled" else "denied"
+            if (::webView.isInitialized) {
+                webView.evaluateJavascript(
+                    "try { localStorage.setItem('np.news-notifications', '$state'); window.dispatchEvent(new Event('np-news-notification-permission')); } catch (e) {}",
+                    null
+                )
+            }
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
