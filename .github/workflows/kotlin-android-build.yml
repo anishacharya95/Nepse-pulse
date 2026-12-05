@@ -99,7 +99,7 @@ jobs:
             echo "ANDROID_RELEASE_SIGNED=false" >> "$GITHUB_ENV"
           fi
 
-      - name: Build native Android APK and release AAB with Gradle
+      - name: Build native Android APK and release AAB with Gradle (final verification)
         run: |
           gradle -p android-app assembleDebug assembleRelease bundleRelease --no-daemon
 
