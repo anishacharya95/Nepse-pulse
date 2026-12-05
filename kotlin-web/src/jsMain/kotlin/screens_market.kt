@@ -1328,6 +1328,7 @@ fun sectorsScreen(): HTMLElement {
                 grid.appendChild(errorState("Sector data unavailable") { paint() })
                 return@loadSectors
             }
+            body.appendChild(sectorRotationPanel(sectors))
             for (row in sectors.sortedByDescending { num(pick(it, "changePercent")) ?: Double.NEGATIVE_INFINITY }) {
                 val name = text(pick(row, "sector", "name", "index")) ?: "Sector"
                 val pctValue = num(pick(row, "changePercent"))
