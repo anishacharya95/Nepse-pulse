@@ -37,12 +37,25 @@ fun ipoResultCheckerScreen(): HTMLElement {
 
     val panel = intelligenceCard("Check allotment securely", "Your BOID stays on this screen and is never sent to NEPSE Pulse servers.")
     val input = field("16-digit BOID", "text")
+    val companySelect = el("select", "tool-select")
+    val chooseCompany = document.createElement("option")
+    chooseCompany.setAttribute("value", "")
+    chooseCompany.textContent = "Select company / IPO issue"
+    companySelect.appendChild(chooseCompany)
+    var selectedCompany = ""
+    companySelect.addEventListener("change", {
+        selectedCompany = companySelect.asDynamic().value?.toString() ?: ""
+        status.textContent = if (selectedCompany.isBlank())
+            "Select the IPO company, then enter your BOID."
+        else
+            "Selected: " + selectedCompany + ". Choose the same issue on the official CDSC result page."
+    })
     input.maxLength = 16
     input.setAttribute("inputmode", "numeric")
     input.setAttribute("autocomplete", "off")
     input.setAttribute("autocapitalize", "off")
     input.setAttribute("pattern", "[0-9]{16}")
-    val status = el("p", "muted small", "A BOID is the 16-digit identifier linked to your Demat account.")
+    val status = el("p", "muted small", "Select the company/issue and enter the 16-digit BOID linked to your Demat account.")
     val actions = el("div", "toolbar")
     val copy = actionButton("Copy BOID", "secondary", "copy") {
         val value = input.value.trim()
@@ -69,7 +82,9 @@ fun ipoResultCheckerScreen(): HTMLElement {
     }
     val open = actionButton("Continue to official result", "primary", "external-link") {
         val value = input.value.trim()
-        if (!value.matches(Regex("[0-9]{16}"))) {
+        if (selectedCompany.isBlank()) {
+            toast("Select the IPO company/issue first.", "warning")
+        } else if (!value.matches(Regex("[0-9]{16}"))) {
             toast("BOID must contain exactly 16 digits.", "warning")
         } else {
             // Open synchronously to avoid mobile popup blocking. The BOID is
@@ -94,8 +109,35 @@ fun ipoResultCheckerScreen(): HTMLElement {
     }
     actions.appendChild(copy)
     actions.appendChild(open)
+    panel.appendChild(intelligenceField("Company / IPO issue", companySelect))
     panel.appendChild(intelligenceField("BOID", input))
     panel.appendChild(status)
+    Http.get("/api/ipo", ttlMs = 300_000.0, timeoutMs = 25_000, onData = { payload ->
+        val uniqueIssues = rowsOf(payload?.data).distinctBy { issue ->
+            listOf(
+                text(pick(issue, "company", "title")) ?: "",
+                text(pick(issue, "issueType")) ?: "",
+                text(pick(issue, "openDate", "date")) ?: "",
+                text(pick(issue, "closeDate")) ?: ""
+            ).joinToString("|")
+        }
+        for (issue in uniqueIssues) {
+            val company = text(pick(issue, "company", "title")) ?: continue
+            val issueType = text(pick(issue, "issueType")) ?: "IPO"
+            val label = company + " · " + issueType
+            val option = document.createElement("option")
+            option.setAttribute("value", company)
+            option.textContent = label
+            companySelect.appendChild(option)
+        }
+        if (uniqueIssues.isEmpty()) {
+            val unavailable = document.createElement("option")
+            unavailable.setAttribute("value", "")
+            unavailable.textContent = "No current/upcoming issues in provider feed"
+            companySelect.appendChild(unavailable)
+        }
+    }, onError = { })
+
     panel.appendChild(actions)
     body.appendChild(panel)
 
