@@ -45,7 +45,7 @@ var currentSymbol: String = ""
 private var refreshHook: (() -> Unit)? = null
 private var shellView: HTMLElement? = null
 
-private fun installPullToRefresh(root: HTMLElement, onRefresh: () -> Unit) {
+fun installPullToRefresh(root: HTMLElement, onRefresh: () -> Unit) {
     var startY = 0.0
     var tracking = false
     root.addEventListener("touchstart", { event: dynamic ->
