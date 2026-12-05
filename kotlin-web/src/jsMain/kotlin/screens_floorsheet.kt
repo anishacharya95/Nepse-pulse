@@ -281,12 +281,12 @@ private fun aggregateDailyBrokerFlows(rows: List<dynamic>): List<DailyBrokerFlow
     return flows.values.toList()
 }
 
-private fun dailyBrokerTable(flows: List<DailyBrokerFlow>, emptyMessage: String): HTMLElement {
+private fun dailyBrokerTable(flows: List<DailyBrokerFlow>, emptyMessage: String, sortBySell: Boolean = false): HTMLElement {
     val table = dataTable(listOf("BROKER", "BUY VALUE", "SELL VALUE", "NET FLOW", "CONTRACTS"), setOf(1, 2, 3, 4))
     if (flows.isEmpty()) {
         table.empty(emptyMessage)
     } else {
-        val sorted = flows.sortedByDescending { it.buy }
+        val sorted = if (sortBySell) flows.sortedByDescending { it.sell } else flows.sortedByDescending { it.buy }
         for (flow in sorted.take(25)) {
             val broker = el("div", "broker-cell")
             broker.appendChild(el("strong", "", flow.label))
@@ -387,7 +387,7 @@ fun dailyBrokerIntelligenceScreen(): HTMLElement {
         rankings.appendChild(buyers)
         val sellers = card()
         sellers.appendChild(cardHead("Top selling brokers", "Ranked by executed seller-side value"))
-        sellers.appendChild(dailyBrokerTable(flows.sortedByDescending { it.sell }, "No seller-side broker values are available for this selection."))
+        sellers.appendChild(dailyBrokerTable(flows, "No seller-side broker values are available for this selection.", true))
         rankings.appendChild(sellers)
         content.appendChild(rankings)
 
