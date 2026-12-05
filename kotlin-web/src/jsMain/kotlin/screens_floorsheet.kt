@@ -313,6 +313,7 @@ fun dailyBrokerIntelligenceScreen(): HTMLElement {
     val body = el("div", "screen-body")
     root.appendChild(body)
     var symbolFilter = ""
+    var paint: () -> Unit = {}
     val search = field("Filter by stock symbol (e.g. NABIL)", "search", "")
     val content = el("div")
     search.addEventListener("input", {
@@ -407,7 +408,6 @@ fun dailyBrokerIntelligenceScreen(): HTMLElement {
         content.appendChild(netCard)
     }
 
-    var paint: () -> Unit = {}
     load()
     registerRefresh { load(true) }
     return root
