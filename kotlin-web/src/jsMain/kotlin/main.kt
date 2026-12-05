@@ -8,10 +8,12 @@ data class Route(val id: String, val label: String, val icon: String, val group:
 val ROUTES = listOf(
     Route("dashboard", "Dashboard", "dashboard", "Markets"),
     Route("market", "Market overview", "market", "Markets"),
+    Route("daily-report", "Daily market report", "file-chart-line", "Markets"),
     Route("sectors", "Sector heatmap", "sectors", "Markets"),
     Route("structure", "Market structure", "structure", "Markets"),
     Route("xray", "Stock X-Ray", "xray", "Research"),
     Route("screener", "Stock screener", "screener", "Research"),
+    Route("fundamental", "Fundamental scanner", "calculator", "Research"),
     Route("quant", "Screener & Quant", "quant", "Research"),
     Route("ai", "AI tools", "ai", "Research"),
     Route("traders", "Traders zone", "traders", "Research"),
@@ -30,6 +32,7 @@ val ROUTES = listOf(
     Route("alerts", "Price alerts", "alerts", "Personal"),
     Route("corporate", "Corporate actions", "corporate", "Primary market"),
     Route("ipo", "IPO center", "ipo", "Primary market"),
+    Route("ipo-result", "IPO result checker", "badge-check", "Primary market"),
     Route("profile", "Profile & settings", "profile", "Account")
 )
 
@@ -411,6 +414,9 @@ fun render() {
     view.innerHTML = ""
     val screen = when (currentRoute) {
         "market" -> marketOverviewScreen()
+        "daily-report" -> dailyMarketReportScreen()
+        "fundamental" -> fundamentalScannerScreen()
+        "ipo-result" -> ipoResultCheckerScreen()
         "xray" -> stockXrayScreen(currentSymbol)
         "screener" -> screenerScreen()
         "quant" -> quantScreen()
