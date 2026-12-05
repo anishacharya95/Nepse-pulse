@@ -616,9 +616,9 @@ fun dashboardScreen(): HTMLElement {
             } else {
                 for (quote in leaders.take(6)) {
                     turnTable.row(listOf(
-                        el("div", "symbol-cell", quote.symbol),
+                        el("div", "symbol-cell tone-" + quote.tone, quote.symbol),
                         el("div", "", rupees(quote.turnover)),
-                        el("div", "", price(quote.ltp)),
+                        el("div", "tone-" + quote.tone, price(quote.ltp)),
                         el("div", "tone-" + quote.tone, percent(quote.changePercent))
                     )) { openSymbol(quote.symbol) }
                 }
@@ -736,8 +736,8 @@ fun marketOverviewScreen(): HTMLElement {
                 var rows = Ctx.quotes
                 if (sector != "all") rows = rows.filter { it.sector.equals(sector, true) || Ctx.sectorNames.values.contains(it.sector) }
                 when (mode) {
-                    "gainers" -> rows = rows.filter { (it.change ?: it.pct ?: 0.0) > 0 }.sortedByDescending { it.pct ?: it.change ?: 0.0 }
-                    "losers" -> rows = rows.filter { (it.change ?: it.pct ?: 0.0) < 0 }.sortedBy { it.pct ?: it.change ?: 0.0 }
+                    "gainers" -> rows = rows.filter { it.move == Move.UP }.sortedByDescending { it.changePercent ?: Double.NEGATIVE_INFINITY }
+                    "losers" -> rows = rows.filter { it.move == Move.DOWN }.sortedBy { it.changePercent ?: Double.POSITIVE_INFINITY }
                     "active" -> rows = rows.sortedByDescending { it.turnover ?: it.volume ?: 0.0 }
                     else -> rows = rows.sortedByDescending { it.turnover ?: it.volume ?: 0.0 }
                 }
@@ -759,15 +759,15 @@ fun marketOverviewScreen(): HTMLElement {
                     table.empty(if (Ctx.quotes.isEmpty()) "No live rows received from the provider." else "No securities match this filter.")
                 } else {
                     for (quote in rows.take(limit)) {
-                        val symbolCell = el("div", "symbol-cell")
+                        val movementTone = quote.tone
+                        val symbolCell = el("div", "symbol-cell tone-" + movementTone)
                         symbolCell.appendChild(el("strong", "", quote.symbol))
                         symbolCell.appendChild(el("small", "", quote.name))
-                        // Keep the amount and percentage in the same direction
-                        // and color, using the normalized previous-close movement.
-                        val movementTone = quote.tone
+                        // Symbol, company, LTP, absolute change and percentage
+                        // all use the same current-vs-previous-close direction.
                         table.row(listOf(
                             symbolCell,
-                            el("div", "mono", price(quote.ltp)),
+                            el("div", "mono tone-" + movementTone, price(quote.ltp)),
                             el("div", "mono tone-" + movementTone, changePoints(quote.change)),
                             el("div", "mono tone-" + movementTone, percent(quote.changePercent)),
                             el("div", "mono", integer(quote.volume)),
