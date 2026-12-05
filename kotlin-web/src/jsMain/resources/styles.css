@@ -1420,3 +1420,14 @@ body.native-app .toast-host { bottom: 82px; }
 .text-color-swatch { width: 30px; height: 30px; border: 2px solid var(--border); border-radius: 50%; cursor: pointer; box-shadow: 0 0 0 2px var(--surface); }
 .text-color-swatch:focus-visible { outline: 2px solid var(--accent-2); outline-offset: 3px; }
 .text-color-preview { font-weight: 650; border: 1px solid var(--border); }
+
+
+/* Corporate action intelligence */
+.corporate-summary { margin-bottom: 14px; }
+.corporate-summary-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 9px; }
+.corporate-summary-tile { display: flex; flex-direction: column; gap: 5px; padding: 11px; border: 1px solid var(--border); border-radius: 11px; background: var(--surface-2); }
+.corporate-summary-tile strong { font-size: 19px; color: var(--text); }
+.corporate-filters { display: flex; flex-wrap: wrap; gap: 7px; margin: 12px 0; }
+.corporate-event-card .event-head { align-items: flex-start; }
+.corporate-event-card .event-title { margin-top: 7px; }
+@media (max-width: 560px) { .corporate-summary-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
