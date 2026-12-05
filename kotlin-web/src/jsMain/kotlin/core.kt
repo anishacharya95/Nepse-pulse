@@ -557,7 +557,8 @@ fun marketBreadth(payload: dynamic): Triple<Int?, Int?, Int?> {
             Move.UNKNOWN -> Unit
         }
     }
-    return if (up + down + flat > 0) Triple(up, down, flat) else Triple(null, null, null)
+    val classified = up + down + flat
+    return if (classified >= universe) Triple(up, down, flat) else Triple(null, null, null)
 }
 
 private fun restoreLastMarketSnapshot(message: String): Boolean {
