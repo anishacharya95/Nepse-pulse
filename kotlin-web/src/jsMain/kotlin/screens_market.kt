@@ -670,7 +670,7 @@ fun dashboardScreen(): HTMLElement {
                 } else {
                     for (row in sectors.sortedByDescending { abs(num(pick(it, "changePercent")) ?: 0.0) }.take(6)) {
                         val name = text(pick(row, "sector", "name", "index")) ?: "Sector"
-                        val pctValue = num(pick(row, "changePercent", "change"))
+                        val pctValue = num(pick(row, "changePercent"))
                         val tile = el("button", "sector-chip " + sectorTone(pctValue))
                         tile.appendChild(el("span", "sector-chip-name", name))
                         tile.appendChild(el("span", "sector-chip-value", percent(pctValue)))
@@ -1201,9 +1201,9 @@ fun sectorsScreen(): HTMLElement {
                 grid.appendChild(errorState("Sector data unavailable") { paint() })
                 return@loadSectors
             }
-            for (row in sectors.sortedByDescending { num(pick(it, "changePercent")) ?: 0.0 }) {
+            for (row in sectors.sortedByDescending { num(pick(it, "changePercent")) ?: Double.NEGATIVE_INFINITY }) {
                 val name = text(pick(row, "sector", "name", "index")) ?: "Sector"
-                val pctValue = num(pick(row, "changePercent", "change"))
+                val pctValue = num(pick(row, "changePercent"))
                 val indexValue = num(pick(row, "indexValue", "value"))
                 val advancing = num(pick(row, "advancing"))
                 val declining = num(pick(row, "declining"))
@@ -1331,7 +1331,7 @@ fun marketStructureScreen(): HTMLElement {
         } else {
             for (row in sectors) {
                 val name = text(pick(row, "sector", "name", "index")) ?: "Sector"
-                val pctValue = num(pick(row, "changePercent", "change"))
+                val pctValue = num(pick(row, "changePercent"))
                 table.row(listOf(
                     el("div", "symbol-cell", name),
                     el("div", "mono", price(num(pick(row, "indexValue")))),
@@ -1348,9 +1348,9 @@ fun marketStructureScreen(): HTMLElement {
         val sectorPulse = card()
         sectorPulse.appendChild(cardHead("Sector dispersion", "Distance from the flat line tells you how lopsided the session is"))
         val strip = el("div", "sector-bars")
-        for (row in sectors.sortedByDescending { num(pick(it, "changePercent")) ?: 0.0 }) {
+        for (row in sectors.sortedByDescending { num(pick(it, "changePercent")) ?: Double.NEGATIVE_INFINITY }) {
             val name = text(pick(row, "sector", "name", "index")) ?: "Sector"
-            val pctValue = num(pick(row, "changePercent")) ?: 0.0
+            val pctValue = num(pick(row, "changePercent"))
             val line = el("div", "dispersion-row")
             line.appendChild(el("span", "dispersion-name", name))
             val track = el("div", "dispersion-track")
