@@ -136,8 +136,11 @@ fun moverRow(quote: Quote): HTMLElement {
     // list it came from is not authoritative: providers can mis-sort movers.
     val tone = quote.tone
     val row = el("div", "mover-row tone-$tone")
-    row.appendChild(el("span", "mover-symbol tone-$tone", quote.symbol))
-    row.appendChild(el("span", "mover-name", quote.name))
+    val identity = el("div", "mover-identity")
+    identity.appendChild(el("span", "mover-symbol tone-$tone", quote.symbol))
+    identity.appendChild(el("span", "mover-name", quote.name))
+    identity.appendChild(stockMiniSparkline(quote.symbol, quote.ltp, tone))
+    row.appendChild(identity)
     row.appendChild(el("span", "mover-price tone-$tone", price(quote.ltp)))
     row.appendChild(el("span", "mover-change tone-$tone", percent(quote.changePercent)))
     row.onClick { openSymbol(quote.symbol) }
@@ -445,7 +448,11 @@ object NewsCache {
 
 fun newsCard(): HTMLElement {
     val panel = card("news-card")
-    panel.appendChild(cardHead("Market news & updates", "Latest notices and disclosures"))
+    panel.appendChild(cardHead(
+        "Market news & updates",
+        "Latest Nepal market headlines",
+        actionButton("All news", "ghost", "arrow-right") { go("news") }
+    ))
     val body = el("div", "news-body")
     body.appendChild(skeleton(90))
     panel.appendChild(body)
@@ -453,14 +460,14 @@ fun newsCard(): HTMLElement {
         body.innerHTML = ""
         if (items.isEmpty()) {
             body.appendChild(emptyState(
-                "No provider updates available",
-                if (errors.isEmpty()) "The provider returned no announcements for this session."
-                else "The provider notices feed is not responding. " + errors.first()
+                "Market news is temporarily unavailable",
+                if (errors.isEmpty()) "The live news endpoint returned no publisher headlines. Open News & daily brief or refresh to retry."
+                else "The live news feed could not be loaded: " + errors.first()
             ))
             return
         }
         for (item in items.take(4)) {
-            val row = el("div", "news-item")
+            val row = el("button", "news-item")
             val copy = el("div", "news-copy")
             copy.appendChild(el("div", "news-title", item.title))
             if (item.detail.isNotBlank() && item.detail != item.title) {
@@ -468,29 +475,51 @@ fun newsCard(): HTMLElement {
             }
             row.appendChild(copy)
             val meta = el("div", "news-meta")
-            meta.appendChild(badge(item.source, "neutral"))
-            meta.appendChild(el("span", "news-date", shortDate(item.date)))
+            meta.appendChild(badge(item.source.ifBlank { "Market news" }, "neutral"))
+            meta.appendChild(el("span", "news-date", if (item.date.isBlank()) "Date unavailable" else shortDate(item.date)))
             row.appendChild(meta)
+            if (item.url.startsWith("https://")) row.onClick { openNewsArticle(item.url) }
             body.appendChild(row)
         }
     }
-    fun load() {
+    fun load(force: Boolean = false) {
         body.innerHTML = ""
         body.appendChild(skeleton(70))
-        if (NewsCache.loaded && nowMs() - NewsCache.at < 300_000.0) {
+        if (!force && NewsCache.loaded && nowMs() - NewsCache.at < 300_000.0) {
             paint(NewsCache.items, NewsCache.errors)
             return
         }
-        loadFeed(listOf(
-            "/api/production/announcements" to "Announcements",
-            "/api/production/notices" to "Notices"
-        )) { items, errors ->
-            NewsCache.items = items
-            NewsCache.errors = errors
-            NewsCache.at = nowMs()
-            NewsCache.loaded = true
-            paint(items, errors)
-        }
+        Http.get(
+            "/api/news?limit=12" + if (force) "&refresh=true" else "",
+            ttlMs = if (force) 0.0 else 300_000.0,
+            force = force,
+            timeoutMs = 45_000,
+            onData = { payload ->
+                val items = rowsOf(pick(payload, "items")).mapNotNull { item ->
+                    val title = text(pick(item, "title", "headline")) ?: return@mapNotNull null
+                    FeedItem(
+                        title = title,
+                        detail = text(pick(item, "summary", "description")) ?: "",
+                        date = text(pick(item, "publishedAt", "date")) ?: "",
+                        source = text(pick(item, "source", "publisher")) ?: "Market news",
+                        url = text(pick(item, "url", "link")) ?: ""
+                    )
+                }.distinctBy { it.title.lowercase() + "|" + it.date }
+                val errors = rowsOf(pick(payload, "errors")).mapNotNull { text(it) }
+                NewsCache.items = items
+                NewsCache.errors = errors
+                NewsCache.at = nowMs()
+                NewsCache.loaded = true
+                paint(items, errors)
+            },
+            onError = { message ->
+                NewsCache.items = emptyList()
+                NewsCache.errors = listOf(message)
+                NewsCache.at = nowMs()
+                NewsCache.loaded = true
+                paint(emptyList(), listOf(message))
+            }
+        )
     }
     load()
     return panel
