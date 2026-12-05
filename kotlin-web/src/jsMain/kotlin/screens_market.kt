@@ -737,7 +737,12 @@ fun dashboardScreen(): HTMLElement {
                         ?: quote.change?.let { changePoints(it) }
                         ?: "—"
                     turnTable.row(listOf(
-                        el("div", "symbol-cell tone-" + quote.tone, quote.symbol),
+                        run {
+                            val identity = el("div", "symbol-cell tone-" + quote.tone)
+                            identity.appendChild(el("strong", "", quote.symbol))
+                            identity.appendChild(stockMiniSparkline(quote.symbol, quote.ltp, quote.tone))
+                            identity
+                        },
                         el("div", "", rupees(quote.turnover)),
                         el("div", "tone-" + quote.tone, price(quote.ltp)),
                         el("div", "tone-" + quote.tone, changeLabel)
