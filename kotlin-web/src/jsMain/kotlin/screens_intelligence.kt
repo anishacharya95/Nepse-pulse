@@ -457,7 +457,7 @@ fun dailyMarketReportScreen(): HTMLElement {
     state.appendChild(loadingState("Building today's market report…"))
     previewCard.appendChild(state)
     val image = el("img", "daily-report-image")
-    image.alt = "Generated NEPSE Pulse daily market report"
+    image.setAttribute("alt", "Generated NEPSE Pulse daily market report")
     image.style.display = "none"
     previewCard.appendChild(image)
     val actions = el("div", "toolbar")
