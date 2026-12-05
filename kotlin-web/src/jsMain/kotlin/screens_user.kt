@@ -961,6 +961,55 @@ fun profileScreen(): HTMLElement {
             render()
         })
         settings.appendChild(themeRow)
+
+        val colorCard = card()
+        colorCard.appendChild(cardHead("Text color", "Personalize the main text across the app. Market gain/loss colors remain unchanged."))
+        val colorPreview = el("div", "text-color-preview", "NEPSE Pulse · Sample market text")
+        colorPreview.style.padding = "12px"
+        colorPreview.style.borderRadius = "10px"
+        colorPreview.style.background = "var(--surface-3)"
+        colorPreview.style.color = UserTextColor.current().ifBlank { "var(--text)" }
+        colorCard.appendChild(colorPreview)
+
+        val colorChoices = el("div", "text-color-choices")
+        for (color in UserTextColor.choices()) {
+            val swatch = el("button", "text-color-swatch")
+            swatch.style.backgroundColor = color
+            swatch.setAttribute("type", "button")
+            swatch.setAttribute("aria-label", "Set text color $color")
+            swatch.setAttribute("title", color)
+            swatch.onClick {
+                UserTextColor.set(color)
+                colorPreview.style.color = color
+                toast("Text color updated.", "success")
+            }
+            colorChoices.appendChild(swatch)
+        }
+        colorCard.appendChild(colorChoices)
+
+        val customRow = el("div", "setting-row")
+        val customCopy = el("div")
+        customCopy.appendChild(el("div", "setting-title", "Custom color"))
+        customCopy.appendChild(el("div", "muted small", "Choose any color you prefer"))
+        customRow.appendChild(customCopy)
+        val customPicker = document.createElement("input") as HTMLInputElement
+        customPicker.type = "color"
+        customPicker.value = UserTextColor.current().ifBlank { if (Theme.current == "dark") "#E9F1FB" else "#0D1A2B" }
+        customPicker.setAttribute("aria-label", "Choose custom text color")
+        customPicker.addEventListener("input", {
+            UserTextColor.set(customPicker.value)
+            colorPreview.style.color = customPicker.value
+        })
+        customRow.appendChild(customPicker)
+        customRow.appendChild(actionButton("Reset", "ghost", "rotate-ccw") {
+            UserTextColor.reset()
+            customPicker.value = if (Theme.current == "dark") "#E9F1FB" else "#0D1A2B"
+            colorPreview.style.color = "var(--text)"
+            toast("Default text colors restored.", "success")
+        })
+        colorCard.appendChild(customRow)
+        body.appendChild(colorCard)
+
         val cacheRow = el("div", "setting-row")
         val cacheCopy = el("div")
         cacheCopy.appendChild(el("div", "setting-title", "Cached market data"))
