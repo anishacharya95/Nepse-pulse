@@ -30,8 +30,6 @@ private fun newsNotificationCard(): HTMLElement {
                 if (result == "granted") {
                     Store.put("news-notifications", "enabled")
                     status.textContent = "Android notification permission is already granted. News push delivery still needs the server sender to be configured."
-                    button.asDynamic().disabled = true
-                    button.textContent = "Permission granted"
                 } else {
                     status.textContent = "Android has been asked to show the notification permission prompt. Allow NEPSE Pulse to continue."
                 }
@@ -46,8 +44,6 @@ private fun newsNotificationCard(): HTMLElement {
                         if (value == "granted") {
                             Store.put("news-notifications", "enabled")
                             status.textContent = "Notification permission granted. Background push still depends on platform delivery setup."
-                            button.asDynamic().disabled = true
-                            button.textContent = "Permission granted"
                         } else {
                             Store.put("news-notifications", "denied")
                             status.textContent = "Notifications were not enabled. You can change this later in your device or browser settings."
