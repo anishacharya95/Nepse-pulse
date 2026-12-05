@@ -354,8 +354,9 @@ fun feedItemsFrom(payload: dynamic, source: String): List<FeedItem> {
             "body", "announcementBody", "companyName", "securityName"
         )) ?: ""
         val date = text(pick(
-            row, "publishedDate", "announcementDate", "date", "eventDate", "bookCloseDate",
-            "openingDate", "createdAt", "updatedAt", "businessDate"
+            row, "eventDate", "bookCloseDate", "recordDate", "meetingDate", "exDate",
+            "effectiveDate", "openingDate", "date", "announcementDate", "publishedDate",
+            "createdAt", "updatedAt", "businessDate"
         )) ?: ""
         val url = text(pick(row, "url", "link", "sourceUrl", "documentUrl", "noticeUrl", "attachmentUrl")) ?: ""
         out.add(FeedItem(title, detail, date, source, url))
