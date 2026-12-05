@@ -1,12 +1,7 @@
 name: NEPSE Pulse Native Kotlin Android Build (Market UI Fixes)
 
 on:
-  push:
-    branches: [kotlin-migration]
-    paths:
-      - "kotlin-web/**"
-      - "android-app/**"
-      - ".github/workflows/kotlin-android-build.yml"
+  # Keep Android packaging paused. Run manually when explicitly requested.
   workflow_dispatch:
 
 permissions:
