@@ -403,7 +403,15 @@ private fun parseMarketQuotes(rows: List<dynamic>): List<Quote> {
 
 fun quoteOf(row: dynamic): Quote {
     val symbol = text(pick(row, "symbol", "stockSymbol", "ticker", "securitySymbol", "symbolCode", "companySymbol", "code", "scrip"))?.uppercase() ?: "—"
-    val name = text(pick(row, "companyName", "securityName", "company", "name", "description")) ?: symbol
+    // The live quote slice sometimes omits issuer names. Join the quote to the
+    // full company directory already returned by /api/market; never invent a name.
+    val directoryRow = rowsOf(pick(Ctx.market, "companies")).firstOrNull { company ->
+        text(pick(company, "symbol", "stockSymbol", "ticker", "securitySymbol", "symbolCode", "companySymbol", "code", "scrip"))
+            ?.equals(symbol, ignoreCase = true) == true
+    }
+    val name = text(pick(row, "companyName", "securityName", "company", "name", "description"))
+        ?: text(pick(directoryRow, "companyName", "securityName", "company", "name", "description", "companyFullName"))
+        ?: symbol
 
     // NEPSE SDK versions expose the same fields under slightly different names.
     // Normalize those aliases here so every screen uses one verified quote model.
