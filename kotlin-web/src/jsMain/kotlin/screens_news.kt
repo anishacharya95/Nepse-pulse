@@ -95,6 +95,7 @@ fun newsScreen(): HTMLElement {
     body.appendChild(digest)
     body.appendChild(newsNotificationCard())
 
+    var loadNews: (Boolean) -> Unit = { _ -> }
     val toolbar = card("toolbar-card")
     val toolbarRow = el("div", "toolbar")
     val sourceLabel = el("span", "muted small", "All publishers")
@@ -141,7 +142,7 @@ fun newsScreen(): HTMLElement {
         }
     }
 
-    fun loadNews(force: Boolean) {
+    loadNews = { force ->
         if (list.childElementCount == 0) list.appendChild(loadingState("Loading latest Nepal market news…"))
         Http.get("/api/news?limit=60" + if (force) "&refresh=true" else "",
             ttlMs = if (force) 0.0 else 300_000.0,
