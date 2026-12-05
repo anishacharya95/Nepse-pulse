@@ -166,6 +166,18 @@ class MarketMathTest {
         assertEquals(Move.UP, moveOf(ordered.last().close, ordered.first().close))
     }
 
+    @Test
+    fun indexChartRejectsStaleSeriesThatDoesNotEndAtOfficialIndex() {
+        val stale = listOf(bar(1000.0, 2624.0), bar(2000.0, 2627.62))
+        assertEquals(false, indexSeriesMatchesClose(stale, 2608.78))
+    }
+
+    @Test
+    fun indexChartAcceptsSeriesEndingAtOfficialIndex() {
+        val aligned = listOf(bar(1000.0, 2624.95), bar(2000.0, 2608.78))
+        assertEquals(true, indexSeriesMatchesClose(aligned, 2608.78))
+    }
+
     // ------------------------------------------------------------ consistency
 
     @Test
