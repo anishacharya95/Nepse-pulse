@@ -9,6 +9,7 @@ val ROUTES = listOf(
     Route("dashboard", "Dashboard", "dashboard", "Markets"),
     Route("market", "Market overview", "market", "Markets"),
     Route("daily-report", "Daily market report", "file-chart-line", "Markets"),
+    Route("news", "News & daily brief", "newspaper", "Markets"),
     Route("sectors", "Sector heatmap", "sectors", "Markets"),
     Route("structure", "Market structure", "structure", "Markets"),
     Route("xray", "Stock X-Ray", "xray", "Research"),
@@ -415,6 +416,7 @@ fun render() {
     val screen = when (currentRoute) {
         "market" -> marketOverviewScreen()
         "daily-report" -> dailyMarketReportScreen()
+        "news" -> newsScreen()
         "fundamental" -> fundamentalScannerScreen()
         "ipo-result" -> ipoResultCheckerScreen()
         "xray" -> stockXrayScreen(currentSymbol)
