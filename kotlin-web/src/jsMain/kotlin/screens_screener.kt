@@ -61,6 +61,7 @@ fun advancedStockScreenerScreen(): HTMLElement {
     filters.appendChild(grid)
 
     val controls = el("div", "screener-controls")
+    var paint: () -> Unit = { }
     val presets = el("div", "toolbar-chips")
     for ((key, label) in listOf("all" to "All stocks", "gainers" to "Gainers", "losers" to "Losers", "active" to "Most active")) {
         presets.appendChild(chipButton(label, preset == key) {
@@ -118,7 +119,7 @@ fun advancedStockScreenerScreen(): HTMLElement {
     results.appendChild(tableHost)
     body.appendChild(results)
 
-    fun paint() {
+    paint = {
         tableHost.innerHTML = ""
         val parsedMinChange = num(minChange)
         val parsedMaxChange = num(maxChange)
@@ -132,7 +133,7 @@ fun advancedStockScreenerScreen(): HTMLElement {
             if (q.isNotEmpty() && !quote.symbol.contains(q, true) && !quote.name.contains(q, true)) return@filter false
             if (preset == "gainers" && quote.move != Move.UP) return@filter false
             if (preset == "losers" && quote.move != Move.DOWN) return@filter false
-            val sectorName = Ctx.sectorNames[quote.symbol.uppercase()] ?: quote.sector
+            val sectorName = quote.sector
             if (selectedSector != "all" && !sectorName.equals(selectedSector, true)) return@filter false
             val pct = quote.changePercent
             val ltp = quote.ltp
@@ -161,7 +162,7 @@ fun advancedStockScreenerScreen(): HTMLElement {
                 if (Ctx.quotes.isEmpty()) "The market quote feed has not supplied data yet. Refresh when the feed is available."
                 else "Try widening the price, change, volume or turnover limits."
             ))
-            return
+            return@paint
         }
         val table = dataTable(listOf("SYMBOL / COMPANY", "LTP", "CHANGE", "% CHANGE", "VOLUME", "TURNOVER"), setOf(1, 2, 3, 4, 5), wide = true)
         for (quote in rows.take(150)) {
