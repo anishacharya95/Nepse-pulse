@@ -528,13 +528,20 @@ fun marketBreadth(payload: dynamic): Triple<Int?, Int?, Int?> {
     val providerDec = num(pick(provider, "declining", "decliners"))
     val providerFlat = num(pick(provider, "unchanged", "unchangedCount", "flat"))
     val providerComplete = payload?.breadthComplete == true
-    if (providerComplete &&
-        providerAdv != null && providerDec != null && providerFlat != null &&
+    if (providerAdv != null && providerDec != null && providerFlat != null &&
         providerAdv >= 0.0 && providerDec >= 0.0 && providerFlat >= 0.0) {
         val total = providerAdv + providerDec + providerFlat
         val universe = num(pick(payload, "breadthUniverse", "listedSymbols"))
         if (total > 0.0 && (universe == null || total <= universe)) {
-            return Triple(providerAdv.toInt(), providerDec.toInt(), providerFlat.toInt())
+            if (providerComplete) {
+                return Triple(providerAdv.toInt(), providerDec.toInt(), providerFlat.toInt())
+            }
+            // A real partial/fallback classification is more useful than a blank
+            // card, provided the UI clearly labels its coverage and provenance.
+            val source = text(pick(payload, "breadthSource"))
+            if (source == "live-rows" || source == "yonepse-fallback") {
+                return Triple(providerAdv.toInt(), providerDec.toInt(), providerFlat.toInt())
+            }
         }
     }
 
