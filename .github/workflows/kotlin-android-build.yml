@@ -1,9 +1,7 @@
 name: NEPSE Pulse Native Kotlin Android Build (Market UI Fixes)
 
 on:
-  # Temporary push trigger to validate this complete frontend repair.
-  push:
-    branches: [kotlin-migration]
+  # Keep Android packaging manual after this requested validation build.
   workflow_dispatch:
 
 permissions:
