@@ -1,0 +1,477 @@
+import kotlinx.browser.document
+import kotlinx.browser.window
+import org.w3c.dom.HTMLElement
+import org.w3c.dom.HTMLInputElement
+import kotlin.math.sqrt
+
+private const val CDSC_IPO_RESULT_URL = "https://iporesult.cdsc.com.np/"
+
+private fun intelligenceCard(title: String, hint: String): HTMLElement {
+    val node = card("intelligence-card")
+    node.appendChild(cardHead(title, hint))
+    return node
+}
+
+// ---------------------------------------------------------------- IPO result checker
+
+fun ipoResultCheckerScreen(): HTMLElement {
+    val root = el("div", "screen")
+    val body = el("div", "screen-body")
+    root.appendChild(pageHead(
+        "PRIMARY MARKET",
+        "IPO result checker",
+        "Enter your 16-digit BOID, then continue to CDSC's official allotment-result portal.",
+        listOf(actionButton("IPO centre", "secondary", "ipo") { go("ipo") })
+    ))
+    root.appendChild(body)
+
+    val panel = intelligenceCard("Check allotment securely", "Your BOID stays on this screen and is never sent to NEPSE Pulse servers.")
+    val input = field("16-digit BOID", "text")
+    input.maxLength = 16
+    input.setAttribute("inputmode", "numeric")
+    input.setAttribute("autocomplete", "off")
+    input.setAttribute("autocapitalize", "off")
+    input.setAttribute("pattern", "[0-9]{16}")
+    val status = el("p", "muted small", "A BOID is the 16-digit identifier linked to your Demat account.")
+    val actions = el("div", "toolbar")
+    val copy = actionButton("Copy BOID", "secondary", "copy") {
+        val value = input.value.trim()
+        if (!value.matches(Regex("[0-9]{16}"))) {
+            toast("Enter all 16 digits of your BOID first.", "warning")
+        } else {
+            try {
+                val promise = window.navigator.asDynamic().clipboard.writeText(value)
+                promise.then({ _: dynamic ->
+                    toast("BOID copied. Paste it on the official CDSC page.", "success")
+                    null
+                }, { _: dynamic ->
+                    input.focus()
+                    input.select()
+                    toast("Select and copy your BOID, then paste it on the official CDSC page.", "info")
+                    null
+                })
+            } catch (_: Throwable) {
+                input.focus()
+                input.select()
+                toast("Select and copy your BOID, then paste it on the official CDSC page.", "info")
+            }
+        }
+    }
+    val open = actionButton("Continue to official result", "primary", "external-link") {
+        val value = input.value.trim()
+        if (!value.matches(Regex("[0-9]{16}"))) {
+            toast("BOID must contain exactly 16 digits.", "warning")
+        } else {
+            try {
+                window.open(CDSC_IPO_RESULT_URL, "_blank", "noopener,noreferrer")
+            } catch (_: Throwable) {
+                window.location.href = CDSC_IPO_RESULT_URL
+            }
+        }
+    }
+    actions.appendChild(copy)
+    actions.appendChild(open)
+    panel.appendChild(toolField("BOID", input))
+    panel.appendChild(status)
+    panel.appendChild(actions)
+    body.appendChild(panel)
+
+    val guide = intelligenceCard("How the result check works", "CDSC requires its own security verification before showing an allotment.")
+    val steps = el("ol", "ipo-check-steps")
+    steps.appendChild(el("li", "", "Choose the IPO issue on the official CDSC result page."))
+    steps.appendChild(el("li", "", "Paste your BOID into the official form and complete the displayed verification."))
+    steps.appendChild(el("li", "", "Submit the form to see the allotment result published by the issue manager."))
+    guide.appendChild(steps)
+    guide.appendChild(noteLine("NEPSE Pulse does not scrape, proxy or store IPO allotment results. CDSC restricts third-party result checking; use only its official portal. Never enter your MeroShare password, transaction PIN, bank PIN or OTP here.", "neutral"))
+    val official = el("a", "official-source-link", "Open CDSC IPO Result website ↗")
+    official.setAttribute("href", CDSC_IPO_RESULT_URL)
+    official.setAttribute("target", "_blank")
+    official.setAttribute("rel", "noopener noreferrer")
+    guide.appendChild(official)
+    body.appendChild(guide)
+    return root
+}
+
+// ---------------------------------------------------------------- Fundamental scanner and fair value
+
+private fun fairValuePanel(f: Fundamentals, targetPe: Double): HTMLElement {
+    val panel = card("fair-value-panel")
+    val eps = f.ttmEps ?: f.annual?.eps
+    val book = f.annual?.bookValue ?: f.latest?.bookValue
+    val peValue = if (eps != null && eps > 0 && targetPe > 0) eps * targetPe else null
+    val graham = if (eps != null && eps > 0 && book != null && book > 0) sqrt(22.5 * eps * book) else null
+
+    val heading = el("div", "fair-value-heading")
+    val copy = el("div")
+    copy.appendChild(el("div", "eyebrow", "VALUATION ESTIMATES"))
+    copy.appendChild(el("h2", "", f.securityName))
+    copy.appendChild(el("p", "muted small", f.symbol + " · " + f.sector))
+    heading.appendChild(copy)
+    heading.appendChild(el("div", "fair-value-ltp", price(f.ltp)))
+    panel.appendChild(heading)
+
+    val grid = el("div", "stat-grid")
+    grid.appendChild(statTile("EPS used", if (eps == null) "N/A" else price(eps), if (f.ttmEps != null) "TTM" else if (f.annual?.eps != null) "Latest annual report" else "No annual EPS"))
+    grid.appendChild(statTile("Book value", if (book == null) "N/A" else price(book), "Per share"))
+    grid.appendChild(statTile("P/E fair value", if (peValue == null) "N/A" else price(peValue), "EPS × " + fixed(targetPe, 1) + "×"))
+    grid.appendChild(statTile("Graham number", if (graham == null) "N/A" else price(graham), "√(22.5 × EPS × book)"))
+    val gap = when {
+        f.ltp == null || peValue == null -> null
+        f.ltp <= 0 -> null
+        else -> (peValue / f.ltp - 1.0) * 100.0
+    }
+    grid.appendChild(statTile("P/E value gap", if (gap == null) "N/A" else percent(gap), "Versus current price", if (gap == null) "neutral" else if (gap >= 0) "up" else "down"))
+    grid.appendChild(statTile("Reported P/E", if (f.pe == null) "N/A" else fixed(f.pe, 2) + "×", "Latest available report"))
+    panel.appendChild(grid)
+
+    val notes = el("div", "fair-value-notes")
+    notes.appendChild(el("p", "muted small", "The P/E estimate uses reported TTM EPS, or the latest annual EPS when TTM is unavailable, multiplied by your selected target P/E. Graham number is shown only when positive EPS and book value are available."))
+    notes.appendChild(el("p", "muted small", "These are valuation formulas, not guaranteed intrinsic values or buy/sell signals. They do not adjust for sector-specific accounting, growth, debt, cyclicality or future earnings. Missing source data remains N/A."))
+    panel.appendChild(notes)
+    return panel
+}
+
+fun fundamentalScannerScreen(): HTMLElement {
+    val root = el("div", "screen")
+    val body = el("div", "screen-body")
+    root.appendChild(pageHead(
+        "RESEARCH & VALUATION",
+        "Fundamental scanner",
+        "Inspect reported company fundamentals and calculate transparent fair-value estimates from actual NEPSE filings.",
+        listOf(actionButton("Stock X-Ray", "secondary", "scan") { go("xray") })
+    ))
+    root.appendChild(body)
+
+    val controls = intelligenceCard("Find a listed company", "Search one symbol at a time to avoid sending hundreds of expensive financial-report requests.")
+    val symbol = field("Enter symbol, e.g. NABIL", "text")
+    symbol.value = currentSymbol
+    symbol.setAttribute("autocapitalize", "characters")
+    val targetPe = field("Target P/E", "number", "15")
+    targetPe.step = "0.5"
+    targetPe.min = "1"
+    val search = actionButton("Analyse fundamentals", "primary", "search") {}
+    val controlsGrid = el("div", "tool-grid")
+    controlsGrid.appendChild(toolField("NEPSE symbol", symbol))
+    controlsGrid.appendChild(toolField("Assumed fair P/E multiple", targetPe))
+    controls.appendChild(controlsGrid)
+    controls.appendChild(search)
+    body.appendChild(controls)
+
+    val result = el("div", "intelligence-results")
+    result.appendChild(emptyState("Choose a stock", "Enter a NEPSE symbol to load its reported financials and valuation metrics."))
+    body.appendChild(result)
+
+    fun analyse() {
+        val code = symbol.value.trim().uppercase()
+        val multiple = num(targetPe.value)
+        if (!code.matches(Regex("[A-Z0-9]{2,12}"))) {
+            toast("Enter a valid NEPSE stock symbol.", "warning")
+            return
+        }
+        if (multiple == null || multiple <= 0 || multiple > 100) {
+            toast("Enter a target P/E between 0 and 100.", "warning")
+            return
+        }
+        result.innerHTML = ""
+        result.appendChild(loadingState("Loading reported fundamentals for " + code + "…"))
+        Http.get("/api/fundamentals/" + encode(code), ttlMs = 300_000.0, timeoutMs = 55_000, force = true, onData = { payload ->
+            result.innerHTML = ""
+            val fundamentals = parseFundamentals(code, payload)
+            if (fundamentals.latest == null && fundamentals.annual == null && fundamentals.reports.isEmpty()) {
+                result.appendChild(emptyState("No verified financial report", "The connected source returned no usable financial statements for " + code + ". Fair value is not calculated from missing data."))
+            } else {
+                result.appendChild(fairValuePanel(fundamentals, multiple))
+                val report = fundamentalsView(code, payload)
+                result.appendChild(report)
+            }
+        }, onError = { message ->
+            result.innerHTML = ""
+            result.appendChild(emptyState("Fundamentals unavailable", message))
+        })
+    }
+    search.onClick { analyse() }
+    symbol.addEventListener("keydown", { event -> if (event.asDynamic().key == "Enter") analyse() })
+    targetPe.addEventListener("keydown", { event -> if (event.asDynamic().key == "Enter") analyse() })
+    if (symbol.value.isNotBlank()) analyse()
+    return root
+}
+
+// ---------------------------------------------------------------- Daily market report and PNG export
+
+private data class DailyReportData(
+    val date: String,
+    val updated: String,
+    val index: Double?,
+    val change: Double?,
+    val pct: Double?,
+    val turnover: Double?,
+    val volume: Double?,
+    val trades: Double?,
+    val adv: Int,
+    val flat: Int,
+    val dec: Int,
+    val gainers: List<Pair<String, Double>>,
+    val losers: List<Pair<String, Double>>,
+    val positiveSectors: Int,
+    val negativeSectors: Int
+) {
+    val total: Int get() = adv + flat + dec
+    val mood: Double? get() = if (total > 0) (adv + flat * 0.5) / total * 100.0 else null
+    val moodLabel: String get() = when {
+        mood == null -> "DATA UNAVAILABLE"
+        mood!! >= 65.0 -> "BULLISH"
+        mood!! < 35.0 -> "BEARISH"
+        else -> "NEUTRAL"
+    }
+}
+
+private fun reportMoverRows(value: dynamic): List<Pair<String, Double>> =
+    rowsOf(value).mapNotNull { row ->
+        val symbol = text(pick(row, "symbol", "stockSymbol", "ticker")) ?: return@mapNotNull null
+        val pct = num(pick(row, "perChange", "percentageChange", "changePercent", "pChange", "percentChange")) ?: return@mapNotNull null
+        Pair(symbol, pct)
+    }.take(5)
+
+private fun reportData(payload: dynamic): DailyReportData {
+    val summary = pick(payload, "summary")
+    val indexNode = pick(payload, "nepse", "index")
+    val breadth = pick(payload, "breadth")
+    var adv = (num(pick(breadth, "advancing", "advancers")) ?: 0.0).toInt()
+    var flat = (num(pick(breadth, "unchanged", "unchangedScrips", "flat")) ?: 0.0).toInt()
+    var dec = (num(pick(breadth, "declining", "decliners")) ?: 0.0).toInt()
+    if (adv + flat + dec == 0 && Ctx.quotes.isNotEmpty()) {
+        for (quote in Ctx.quotes) {
+            when {
+                quote.pct == null -> Unit
+                quote.pct > 0 -> adv++
+                quote.pct < 0 -> dec++
+                else -> flat++
+            }
+        }
+    }
+    val sectorRows = rowsOf(pick(payload, "sectors"))
+    var positiveSectors = 0
+    var negativeSectors = 0
+    for (sector in sectorRows) {
+        val pct = num(pick(sector, "changePercent", "perChange", "percentageChange"))
+        if (pct != null && pct > 0) positiveSectors++
+        if (pct != null && pct < 0) negativeSectors++
+    }
+    val movers = pick(payload, "movers")
+    val updated = text(pick(payload, "updatedAt", "lastUpdated")) ?: ""
+    val indexValue = num(pick(indexNode, "currentValue", "indexValue", "value", "close", "index", "lastValue"))
+    val pointChange = num(pick(indexNode, "pointChange", "change", "difference"))
+    val pctChange = num(pick(indexNode, "perChange", "percentageChange", "changePercent", "percentChange"))
+    val date = text(pick(payload, "tradingDate", "businessDate", "date"))
+        ?: text(pick(indexNode, "businessDate", "tradingDate", "date"))
+        ?: shortDate(updated)
+    return DailyReportData(
+        date = date,
+        updated = updated,
+        index = indexValue,
+        change = pointChange,
+        pct = pctChange,
+        turnover = num(pick(summary, "totalTurnover", "turnover", "totalAmount", "amount"))
+            ?: num(pick(payload, "turnover", "totalTurnover")),
+        volume = num(pick(summary, "totalVolume", "volume", "totalTradedShares"))
+            ?: num(pick(payload, "volume", "totalVolume")),
+        trades = num(pick(summary, "totalTrades", "trades", "totalTransactions"))
+            ?: num(pick(payload, "totalTrades", "transactions")),
+        adv = adv,
+        flat = flat,
+        dec = dec,
+        gainers = reportMoverRows(pick(movers, "gainers")),
+        losers = reportMoverRows(pick(movers, "losers")),
+        positiveSectors = positiveSectors,
+        negativeSectors = negativeSectors
+    )
+}
+
+private fun drawDailyReport(data: DailyReportData): String? {
+    return try {
+        val canvas = document.createElement("canvas").asDynamic()
+        canvas.width = 1080
+        canvas.height = 1350
+        val ctx = canvas.getContext("2d")
+        ctx.fillStyle = "#07111f"
+        ctx.fillRect(0, 0, 1080, 1350)
+        val bg = ctx.createLinearGradient(0, 0, 1080, 1350)
+        bg.addColorStop(0, "#10243a")
+        bg.addColorStop(1, "#07111f")
+        ctx.fillStyle = bg
+        ctx.fillRect(0, 0, 1080, 1350)
+
+        ctx.fillStyle = "#35d6b2"
+        ctx.fillRect(64, 64, 9, 68)
+        ctx.fillStyle = "#f2f7ff"
+        ctx.font = "bold 34px Arial"
+        ctx.fillText("NEPSE PULSE", 96, 94)
+        ctx.fillStyle = "#8da4bd"
+        ctx.font = "20px Arial"
+        ctx.fillText("DAILY MARKET REPORT  ·  " + data.date, 96, 128)
+
+        ctx.fillStyle = "#14283e"
+        ctx.beginPath()
+        ctx.roundRect(64, 180, 952, 270, 28)
+        ctx.fill()
+        ctx.fillStyle = "#9bb0c7"
+        ctx.font = "bold 20px Arial"
+        ctx.fillText("NEPSE INDEX", 100, 232)
+        ctx.fillStyle = "#ffffff"
+        ctx.font = "bold 64px Arial"
+        ctx.fillText(data.index?.let { price(it) } ?: "N/A", 100, 315)
+        val tone = if ((data.pct ?: 0.0) >= 0) "#2ed49d" else "#ff647b"
+        ctx.fillStyle = tone
+        ctx.font = "bold 30px Arial"
+        val moveText = if (data.change != null && data.pct != null) changePoints(data.change) + "  (" + percent(data.pct) + ")" else "Change unavailable"
+        ctx.fillText(moveText, 100, 372)
+        ctx.fillStyle = if (data.moodLabel == "BULLISH") "#2ed49d" else if (data.moodLabel == "BEARISH") "#ff647b" else "#f5bd57"
+        ctx.font = "bold 28px Arial"
+        ctx.fillText(data.moodLabel, 730, 252)
+        ctx.fillStyle = "#a8bad0"
+        ctx.font = "20px Arial"
+        ctx.fillText(if (data.mood == null) "Breadth not available" else "Market mood " + fixed(data.mood!!, 1) + " / 100", 730, 292)
+
+        ctx.fillStyle = "#14283e"
+        ctx.beginPath()
+        ctx.roundRect(64, 485, 952, 250, 24)
+        ctx.fill()
+        ctx.fillStyle = "#f2f7ff"
+        ctx.font = "bold 25px Arial"
+        ctx.fillText("MARKET BREADTH", 100, 535)
+        val totalWidth = 860.0
+        val total = data.total.coerceAtLeast(1).toDouble()
+        val y = 570.0
+        val wUp = totalWidth * data.adv / total
+        val wFlat = totalWidth * data.flat / total
+        val wDown = totalWidth * data.dec / total
+        ctx.fillStyle = "#2ed49d"; ctx.fillRect(100, y, wUp, 28)
+        ctx.fillStyle = "#69a9f5"; ctx.fillRect(100 + wUp, y, wFlat, 28)
+        ctx.fillStyle = "#ff647b"; ctx.fillRect(100 + wUp + wFlat, y, wDown, 28)
+        ctx.font = "bold 23px Arial"
+        ctx.fillStyle = "#2ed49d"; ctx.fillText("ADVANCING  " + data.adv, 100, 645)
+        ctx.fillStyle = "#69a9f5"; ctx.fillText("UNCHANGED  " + data.flat, 390, 645)
+        ctx.fillStyle = "#ff647b"; ctx.fillText("DECLINING  " + data.dec, 690, 645)
+
+        ctx.fillStyle = "#14283e"
+        ctx.beginPath()
+        ctx.roundRect(64, 770, 455, 355, 24)
+        ctx.fill()
+        ctx.beginPath()
+        ctx.roundRect(561, 770, 455, 355, 24)
+        ctx.fill()
+        ctx.font = "bold 25px Arial"
+        ctx.fillStyle = "#2ed49d"; ctx.fillText("TOP GAINERS", 96, 820)
+        ctx.fillStyle = "#ff647b"; ctx.fillText("TOP LOSERS", 593, 820)
+        ctx.font = "bold 22px Arial"
+        for (i in 0 until 5) {
+            val gain = data.gainers.getOrNull(i)
+            val loss = data.losers.getOrNull(i)
+            ctx.fillStyle = "#edf4fc"
+            if (gain != null) ctx.fillText(gain.first.take(14), 96, 875 + i * 48)
+            if (loss != null) ctx.fillText(loss.first.take(14), 593, 875 + i * 48)
+            ctx.fillStyle = "#2ed49d"
+            if (gain != null) ctx.fillText(percent(gain.second), 330, 875 + i * 48)
+            ctx.fillStyle = "#ff647b"
+            if (loss != null) ctx.fillText(percent(loss.second), 825, 875 + i * 48)
+        }
+
+        ctx.fillStyle = "#14283e"
+        ctx.beginPath()
+        ctx.roundRect(64, 1160, 952, 112, 22)
+        ctx.fill()
+        ctx.fillStyle = "#f2f7ff"
+        ctx.font = "bold 22px Arial"
+        ctx.fillText("TURNOVER  " + (data.turnover?.let { rupees(it) } ?: "N/A"), 96, 1205)
+        ctx.fillText("VOLUME  " + (data.volume?.let { compact(it) } ?: "N/A"), 430, 1205)
+        ctx.fillText("SECTORS  +" + data.positiveSectors + " / -" + data.negativeSectors, 730, 1205)
+        ctx.fillStyle = "#8da4bd"
+        ctx.font = "16px Arial"
+        ctx.fillText("Source: NEPSE Pulse market feed · For information only, not investment advice", 96, 1305)
+        canvas.toDataURL("image/png") as String
+    } catch (error: dynamic) {
+        logError("daily report PNG", error)
+        null
+    }
+}
+
+fun dailyMarketReportScreen(): HTMLElement {
+    val root = el("div", "screen")
+    val body = el("div", "screen-body")
+    root.appendChild(pageHead(
+        "MARKET INTELLIGENCE",
+        "Daily market report",
+        "An automatically generated market-close snapshot with breadth, bullish/bearish mood, movers and sector direction.",
+        listOf(actionButton("Market overview", "secondary", "market") { go("market") })
+    ))
+    root.appendChild(body)
+
+    val previewCard = intelligenceCard("Today's market snapshot", "Generated from the latest available market-feed response.")
+    val state = el("div", "report-state")
+    state.appendChild(loadingState("Building today's market report…"))
+    previewCard.appendChild(state)
+    val image = el("img", "daily-report-image")
+    image.alt = "Generated NEPSE Pulse daily market report"
+    image.style.display = "none"
+    previewCard.appendChild(image)
+    val actions = el("div", "toolbar")
+    val download = actionButton("Download PNG", "primary", "download") {}
+    download.asDynamic().disabled = true
+    actions.appendChild(download)
+    val refresh = actionButton("Refresh report", "secondary", "refresh") {
+        Http.get("/api/command-center", ttlMs = 0.0, force = true, timeoutMs = 60_000, onData = { payload ->
+            val data = reportData(payload)
+            val png = drawDailyReport(data)
+            state.innerHTML = ""
+            if (png == null) {
+                state.appendChild(noteLine("The report image could not be generated on this device.", "down"))
+            } else {
+                image.asDynamic().src = png
+                image.style.display = "block"
+                download.asDynamic().disabled = false
+                download.onClick {
+                    val anchor = document.createElement("a").asDynamic()
+                    anchor.href = png
+                    anchor.download = "nepse-pulse-daily-report.png"
+                    anchor.click()
+                }
+                state.appendChild(noteLine("PNG ready · " + data.date + " · " + data.moodLabel, "neutral"))
+            }
+        }, onError = { message ->
+            state.innerHTML = ""
+            state.appendChild(noteLine("Market report unavailable: " + message, "down"))
+        })
+    }
+    actions.appendChild(refresh)
+    previewCard.appendChild(actions)
+    body.appendChild(previewCard)
+
+    val note = intelligenceCard("Market mood calculation", "A breadth-based indicator, not a forecast.")
+    note.appendChild(el("p", "muted small", "Mood score = (advancing + half of unchanged) ÷ all classified traded stocks × 100. Scores of 65–100 are labelled bullish, 35–64 neutral and below 35 bearish. The index can rise even when most stocks decline, so both index movement and breadth are shown."))
+    note.appendChild(el("p", "muted small", "The report refreshes from the latest market feed when opened or when you tap Refresh. It does not invent a report for a market holiday or a missing data session."))
+    body.appendChild(note)
+
+    Http.get("/api/command-center", ttlMs = 30_000.0, timeoutMs = 60_000, onData = { payload ->
+        val data = reportData(payload)
+        val png = drawDailyReport(data)
+        state.innerHTML = ""
+        if (png == null) {
+            state.appendChild(noteLine("Could not create the PNG on this device.", "down"))
+        } else {
+            image.asDynamic().src = png
+            image.style.display = "block"
+            download.asDynamic().disabled = false
+            download.onClick {
+                val anchor = document.createElement("a").asDynamic()
+                anchor.href = png
+                anchor.download = "nepse-pulse-daily-report.png"
+                anchor.click()
+            }
+            state.appendChild(noteLine("PNG generated automatically · " + data.date + " · " + data.moodLabel, "neutral"))
+        }
+    }, onError = { message ->
+        state.innerHTML = ""
+        state.appendChild(noteLine("Market report unavailable: " + message, "down"))
+    })
+    return root
+}
