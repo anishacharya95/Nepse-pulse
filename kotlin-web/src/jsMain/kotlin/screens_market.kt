@@ -611,18 +611,44 @@ fun dashboardScreen(): HTMLElement {
             val turnoverCard = card("turnover-card")
             turnoverCard.appendChild(cardHead("Turnover leaders", "Liquidity concentration by traded value", actionButton("All stocks", "ghost", null) { go("market") }))
             val turnTable = dataTable(listOf("SYMBOL", "TURNOVER", "LTP", "CHANGE"), setOf(1, 2, 3))
-            val leaders = quotesOf(payload?.topTurnover).ifEmpty {
-                Ctx.quotes.sortedByDescending { it.turnover ?: 0.0 }.take(6)
-            }
+            // The dedicated turnover ranking can omit previous-close fields.
+            // Join its rank/turnover with the full live-market quote so price
+            // direction and percentage always come from the same real quote.
+            val liveBySymbol = Ctx.quotes.associateBy { it.symbol.uppercase() }
+            val rankedTurnover = quotesOf(payload?.topTurnover)
+            val rankedSymbols = rankedTurnover.map { it.symbol.uppercase() }
+                .ifEmpty { Ctx.quotes.sortedByDescending { it.turnover ?: 0.0 }.take(6).map { it.symbol.uppercase() } }
+            val turnoverBySymbol = rankedTurnover.associateBy { it.symbol.uppercase() }
+            val leaders = rankedSymbols.distinct().mapNotNull { symbol ->
+                val live = liveBySymbol[symbol]
+                val ranked = turnoverBySymbol[symbol]
+                when {
+                    live != null && ranked != null -> live.copy(
+                        turnover = ranked.turnover ?: live.turnover,
+                        volume = ranked.volume ?: live.volume,
+                        trades = ranked.trades ?: live.trades
+                    )
+                    live != null -> live
+                    ranked != null -> ranked
+                    else -> null
+                }
+            }.sortedByDescending { it.turnover ?: 0.0 }.take(6)
             if (leaders.isEmpty()) {
                 turnTable.empty("No turnover data available for this session.")
             } else {
-                for (quote in leaders.take(6)) {
+                for (quote in leaders) {
+                    val changeLabel = when {
+                        quote.change != null && quote.changePercent != null ->
+                            changePoints(quote.change) + " · " + percent(quote.changePercent)
+                        quote.changePercent != null -> percent(quote.changePercent)
+                        quote.change != null -> changePoints(quote.change)
+                        else -> "—"
+                    }
                     turnTable.row(listOf(
                         el("div", "symbol-cell tone-" + quote.tone, quote.symbol),
                         el("div", "", rupees(quote.turnover)),
                         el("div", "tone-" + quote.tone, price(quote.ltp)),
-                        el("div", "tone-" + quote.tone, percent(quote.changePercent))
+                        el("div", "tone-" + quote.tone, changeLabel)
                     )) { openSymbol(quote.symbol) }
                 }
             }
