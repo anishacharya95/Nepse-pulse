@@ -121,7 +121,14 @@ fun newsScreen(): HTMLElement {
         val items = rowsOf(pick(payload, "items"))
         list.innerHTML = ""
         if (items.isEmpty()) {
-            list.appendChild(el("div", "empty-state", "No publisher headlines are available right now. Try refreshing later."))
+            val errors = rowsOf(pick(payload, "errors")).mapNotNull { text(it) }
+            val message = if (errors.isNotEmpty()) {
+                "The available publisher feeds could not return headlines on this refresh (" + errors.size +
+                    " feed errors). Tap Refresh news to try again. No sample headlines are shown."
+            } else {
+                "No publisher headlines are available right now. Tap Refresh news to check the live feeds again."
+            }
+            list.appendChild(el("div", "empty-state", message))
             return
         }
         for (item in items) {
