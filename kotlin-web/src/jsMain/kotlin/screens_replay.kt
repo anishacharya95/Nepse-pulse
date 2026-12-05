@@ -59,7 +59,7 @@ fun replayScreen(): HTMLElement {
     slider.className = "range replay-range"
     val speedHost = el("div", "replay-speeds")
 
-    val symbolInput = field("NEPSE symbol", "search", symbol)
+    val symbolInput = field("NEPSE symbol or index (INDEX:58)", "search", symbol)
     val dateInput = document.createElement("input") as HTMLInputElement
     dateInput.type = "date"
     dateInput.className = "field"
@@ -232,7 +232,7 @@ fun replayScreen(): HTMLElement {
         playing = false
         val clean = symbolInput.value.trim().uppercase().ifBlank { symbol }
         symbol = clean
-        chartTitle.textContent = clean
+        chartTitle.textContent = when (clean) { "INDEX:58" -> "NEPSE Index"; "INDEX:57" -> "Sensitive Index"; else -> clean }
         statusLine.textContent = "Loading daily history for " + clean + "…"
         fetchBars(clean, "D", 1500) { bars, error ->
             if (bars.isEmpty()) {
