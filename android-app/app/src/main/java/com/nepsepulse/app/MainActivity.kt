@@ -24,6 +24,9 @@ import com.google.android.gms.ads.AdSize
 import com.google.android.gms.ads.AdView
 import com.google.android.gms.ads.LoadAdError
 import com.google.android.gms.ads.MobileAds
+import com.google.android.gms.ads.appopen.AppOpenAd
+import com.google.android.gms.ads.interstitial.InterstitialAd
+import com.google.android.gms.ads.interstitial.InterstitialAdLoadCallback
 import com.google.android.ump.ConsentRequestParameters
 import com.google.android.ump.UserMessagingPlatform
 
@@ -33,10 +36,26 @@ class MainActivity : Activity() {
     private lateinit var rootLayout: LinearLayout
     private lateinit var adContainer: FrameLayout
 
+    // ---- banner state ----
     private var banner: AdView? = null
     private var bannerRequested = false
     private var bannerAttempts = 0
     private val retryHandler = Handler(Looper.getMainLooper())
+
+    // ---- interstitial state ----
+    private var interstitial: InterstitialAd? = null
+    private var interstitialLoading = false
+    private var interstitialShowing = false
+    private var lastInterstitialShownAt = 0L
+    private var navRequestsSinceLastAd = 0
+    private val interstitialLock = Any()
+
+    // ---- app-open state ----
+    private var appOpenAd: AppOpenAd? = null
+    private var appOpenLoading = false
+    private var appOpenShowing = false
+    private var lastAppOpenShownAt = 0L
+    private var backgroundedAt = 0L
 
     // A deep link can launch a cold process before the WebView has loaded the
     // Kotlin app, so it is queued until onPageFinished.
@@ -45,12 +64,7 @@ class MainActivity : Activity() {
     // Load the compiled Kotlin/JS app packaged into android_asset/www by CI.
     private val homeUrl = "https://anishacharya95.github.io/Nepse-pulse/"
 
-    /**
-     * Native side of the sign-in hand-off. The external provider page opens in
-     * the system browser; the Supabase redirect returns through the
-     * com.nepsepulse.app://login-callback intent filter and is delivered to the
-     * single WebView that holds the PKCE verifier.
-     */
+    /** Native side of the sign-in hand-off. */
     private inner class NativeAppBridge {
         @JavascriptInterface
         fun openBrowser(url: String) {
@@ -69,6 +83,17 @@ class MainActivity : Activity() {
         fun isNative(): Boolean = true
     }
 
+    /** JS-facing entry point for interstitial requests at major transitions. */
+    private inner class NativeAdsBridge {
+        @JavascriptInterface
+        fun requestInterstitial() {
+            runOnUiThread { tryShowInterstitial() }
+        }
+
+        @JavascriptInterface
+        fun isInterstitialReady(): Boolean = interstitial != null
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
@@ -79,10 +104,9 @@ class MainActivity : Activity() {
         webView.settings.allowFileAccess = false
         webView.settings.allowContentAccess = false
         webView.addJavascriptInterface(NativeAppBridge(), "NP_NATIVE_APP")
+        webView.addJavascriptInterface(NativeAdsBridge(), "NP_NATIVE_ADS")
 
         webView.webViewClient = object : WebViewClient() {
-            // Keep the established HTTPS origin for Supabase OAuth/CORS while
-            // serving the migrated Kotlin bundle from the APK itself.
             override fun shouldInterceptRequest(
                 view: WebView,
                 request: WebResourceRequest
@@ -123,19 +147,14 @@ class MainActivity : Activity() {
 
                 if (uri.scheme == "https" &&
                     (host == "anishacharya95.github.io" ||
-                     host == "tradingview.com" ||
-                     host.endsWith(".tradingview.com"))) {
+                     host == "tradingview.com" || host.endsWith(".tradingview.com"))) {
                     return false
                 }
 
-                if (uri.scheme == "https" ||
-                    uri.scheme == "http") {
-                    startActivity(
-                        Intent(Intent.ACTION_VIEW, uri)
-                    )
+                if (uri.scheme == "https" || uri.scheme == "http") {
+                    startActivity(Intent(Intent.ACTION_VIEW, uri))
                     return true
                 }
-
                 return true
             }
 
@@ -151,9 +170,6 @@ class MainActivity : Activity() {
 
         webView.webChromeClient = WebChromeClient()
 
-        // The ad lives in its own strip below the WebView, never over the page,
-        // so it cannot cover the NEPSE index, charts, controls or navigation and
-        // cannot be tapped by accident while scrolling.
         rootLayout = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(0xFF070D16.toInt())
@@ -189,16 +205,11 @@ class MainActivity : Activity() {
 
     private fun initializeAds() {
         MobileAds.initialize(this) {
-            requestConsentThenBanner()
+            requestConsentThenLoad()
         }
     }
 
-    /**
-     * Consent is collected with Google's User Messaging Platform before any ad
-     * request. If the user cannot or does not consent, no ad is requested and the
-     * rest of the application keeps working exactly as before.
-     */
-    private fun requestConsentThenBanner() {
+    private fun requestConsentThenLoad() {
         val consentInformation = UserMessagingPlatform.getConsentInformation(this)
         val parameters = ConsentRequestParameters.Builder().build()
 
@@ -212,6 +223,8 @@ class MainActivity : Activity() {
                     }
                     if (consentInformation.canRequestAds()) {
                         showBanner()
+                        loadInterstitial()
+                        loadAppOpen()
                     } else {
                         Log.i(TAG, "Ads not requested: consent unavailable")
                     }
@@ -219,10 +232,16 @@ class MainActivity : Activity() {
             },
             { requestError ->
                 Log.w(TAG, "Consent update failed: " + requestError.message)
-                if (consentInformation.canRequestAds()) showBanner()
+                if (consentInformation.canRequestAds()) {
+                    showBanner()
+                    loadInterstitial()
+                    loadAppOpen()
+                }
             }
         )
     }
+
+    // ---- banner ----
 
     private fun showBanner() {
         if (bannerRequested || isFinishing) return
@@ -242,8 +261,6 @@ class MainActivity : Activity() {
 
             override fun onAdFailedToLoad(error: LoadAdError) {
                 Log.w(TAG, "Banner failed to load (" + error.code + "): " + error.message)
-                // Collapse the strip completely: market data must never be pushed
-                // off screen because an ad could not be filled.
                 adContainer.visibility = View.GONE
                 scheduleBannerRetry()
             }
@@ -266,23 +283,131 @@ class MainActivity : Activity() {
         }, RETRY_DELAY_MS)
     }
 
-    /**
-     * Android 15 (API 35+) draws apps that target SDK 35 or higher
-     * edge-to-edge: the WebView then extends behind the status and navigation
-     * bars, which would hide the page header, the bottom navigation and the
-     * bottom ad slot.
-     *
-     * The insets are consumed here as padding on the WebView itself, so the
-     * page starts below the status bar and ends above the navigation bar while
-     * scrolling still behaves normally. Because the WebView no longer overlaps
-     * the bars, the page's own `env(safe-area-inset-*)` values become 0 and no
-     * double padding is produced.
-     *
-     * On API 34 and below the window decor still fits the system bars, so no
-     * padding is added there. Only non-deprecated framework APIs are used:
-     * this replaces the deprecated status/navigation bar colour and
-     * system-ui-visibility edge-to-edge handling entirely.
-     */
+    // ---- interstitial ----
+
+    private fun loadInterstitial() {
+        if (interstitialLoading || isFinishing) return
+        interstitialLoading = true
+        InterstitialAd.load(
+            this,
+            BuildConfig.ADMOB_INTERSTITIAL_UNIT_ID,
+            AdRequest.Builder().build(),
+            object : InterstitialAdLoadCallback() {
+                override fun onAdLoaded(ad: InterstitialAd) {
+                    interstitialLoading = false
+                    interstitial = ad
+                    ad.fullScreenContentCallback = object : com.google.android.gms.ads.FullScreenContentCallback() {
+                        override fun onAdDismissedFullScreenContent() {
+                            interstitial = null
+                            interstitialShowing = false
+                            loadInterstitial()
+                        }
+
+                        override fun onAdFailedToShowFullScreenContent(error: com.google.android.gms.ads.AdError) {
+                            Log.w(TAG, "Interstitial failed to show: " + error.message)
+                            interstitial = null
+                            interstitialShowing = false
+                            loadInterstitial()
+                        }
+                    }
+                }
+
+                override fun onAdFailedToLoad(error: LoadAdError) {
+                    interstitialLoading = false
+                    Log.w(TAG, "Interstitial failed to load (" + error.code + "): " + error.message)
+                    retryHandler.postDelayed({ if (!isFinishing && !isDestroyed) loadInterstitial() }, RETRY_DELAY_MS)
+                }
+            }
+        )
+    }
+
+    private fun tryShowInterstitial() {
+        if (isFinishing || isDestroyed) return
+        navRequestsSinceLastAd++
+        if (navRequestsSinceLastAd < NAV_ACTIONS_BETWEEN_ADS) return
+
+        val now = System.currentTimeMillis()
+        if (now - lastInterstitialShownAt < INTERSTITIAL_COOLDOWN_MS) return
+        val ad = interstitial ?: return
+        if (interstitialShowing || appOpenShowing) return
+
+        interstitialShowing = true
+        navRequestsSinceLastAd = 0
+        try {
+            ad.show(this)
+            lastInterstitialShownAt = now
+        } catch (t: Throwable) {
+            Log.w(TAG, "Interstitial show threw: " + t.message)
+            interstitialShowing = false
+            interstitial = null
+            loadInterstitial()
+        }
+    }
+
+    // ---- app open ----
+
+    private fun loadAppOpen() {
+        if (appOpenLoading || isFinishing) return
+        appOpenLoading = true
+        AppOpenAd.load(
+            this,
+            BuildConfig.ADMOB_APP_OPEN_UNIT_ID,
+            AdRequest.Builder().build(),
+            AppOpenAd.APP_OPEN_AD_ORIENTATION_PORTRAIT,
+            object : AppOpenAd.AppOpenAdLoadCallback() {
+                override fun onAdLoaded(ad: AppOpenAd) {
+                    appOpenLoading = false
+                    appOpenAd = ad
+                    ad.fullScreenContentCallback = object : com.google.android.gms.ads.FullScreenContentCallback() {
+                        override fun onAdDismissedFullScreenContent() {
+                            appOpenAd = null
+                            appOpenShowing = false
+                            lastAppOpenShownAt = System.currentTimeMillis()
+                            loadAppOpen()
+                        }
+
+                        override fun onAdFailedToShowFullScreenContent(error: com.google.android.gms.ads.AdError) {
+                            Log.w(TAG, "App open failed to show: " + error.message)
+                            appOpenAd = null
+                            appOpenShowing = false
+                            loadAppOpen()
+                        }
+                    }
+                    tryShowAppOpen()
+                }
+
+                override fun onAdFailedToLoad(error: LoadAdError) {
+                    appOpenLoading = false
+                    Log.w(TAG, "App open failed to load (" + error.code + "): " + error.message)
+                    retryHandler.postDelayed({ if (!isFinishing && !isDestroyed) loadAppOpen() }, RETRY_DELAY_MS)
+                }
+            }
+        )
+    }
+
+    private fun tryShowAppOpen() {
+        if (isFinishing || isDestroyed) return
+        if (appOpenShowing || interstitialShowing) return
+        val now = System.currentTimeMillis()
+        // On a fresh load (backgroundedAt == 0) always eligible; otherwise
+        // require a real backgrounding of at least APP_OPEN_MIN_BACKGROUND_MS.
+        if (backgroundedAt != 0L && (now - backgroundedAt) < APP_OPEN_MIN_BACKGROUND_MS) return
+        if (lastAppOpenShownAt != 0L && (now - lastAppOpenShownAt) < APP_OPEN_FREQUENCY_CAP_MS) return
+        val ad = appOpenAd ?: return
+
+        appOpenShowing = true
+        try {
+            ad.show(this)
+        } catch (t: Throwable) {
+            Log.w(TAG, "App open show threw: " + t.message)
+            appOpenShowing = false
+            appOpenAd = null
+            loadAppOpen()
+        }
+    }
+
+    // ---- insets ----
+
     private fun applySystemBarInsets() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.VANILLA_ICE_CREAM) return
 
@@ -348,9 +473,11 @@ class MainActivity : Activity() {
         super.onResume()
         webView.onResume()
         banner?.resume()
+        tryShowAppOpen()
     }
 
     override fun onPause() {
+        backgroundedAt = System.currentTimeMillis()
         banner?.pause()
         webView.onPause()
         super.onPause()
@@ -370,5 +497,15 @@ class MainActivity : Activity() {
         const val TAG = "NEPSE Pulse"
         const val MAX_BANNER_ATTEMPTS = 3
         const val RETRY_DELAY_MS = 60_000L
+
+        // Interstitial: show at most once per 3 major navigation transitions,
+        // and never more often than once per 90 seconds.
+        const val NAV_ACTIONS_BETWEEN_ADS = 3
+        const val INTERSTITIAL_COOLDOWN_MS = 90_000L
+
+        // App open: only when the app was backgrounded for at least 30s, and
+        // never more often than once every 4 hours.
+        const val APP_OPEN_MIN_BACKGROUND_MS = 30_000L
+        const val APP_OPEN_FREQUENCY_CAP_MS = 4L * 60L * 60L * 1000L
     }
 }

@@ -220,8 +220,17 @@ Added natively, using only IDs that already exist in this repository:
 - Failure collapses the strip to zero height and retries at most three times,
   60 s apart; the retry is cancelled in `onDestroy`, and the banner is paused,
   resumed and destroyed with the activity. Market data never waits for an ad.
-- No interstitials or app-open ads: the repository's interstitial/app-open unit IDs
-  stay in CI only, per the "no ad after every navigation" requirement.
+- Interstitial and app-open ads are now implemented natively as well:
+  - Interstitial loads in the background and is shown at most once per 3 major
+    navigation transitions, with a 90 s cooldown, consent-gated and frequency-
+    capped on the native side (the Kotlin/JS shell calls `NP_NATIVE_ADS.requestInterstitial()`
+    on every route change; native decides whether to show).
+  - App-open ad shows on cold start and on foreground return after the app was
+    backgrounded for at least 30 s, with a 4-hour frequency cap.
+  - Both collapse to a no-op on load/show failure and retry in the background;
+    market data and navigation never wait for an ad.
+  - Production units: interstitial `.../1639379056`, app open `.../9483086731`;
+    debug uses Google's official test units.
 - Verified in the built artifacts: the release APK contains only the production
   app ID and production banner unit; the debug APK contains only test IDs.
 

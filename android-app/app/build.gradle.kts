@@ -9,8 +9,12 @@ plugins {
 // never be counted as invalid production traffic.
 val admobProdAppId = "ca-app-pub-1565800134063497~9972330494"
 val admobProdBannerUnit = "ca-app-pub-1565800134063497/8028868444"
+val admobProdInterstitialUnit = "ca-app-pub-1565800134063497/1639379056"
+val admobProdAppOpenUnit = "ca-app-pub-1565800134063497/9483086731"
 val admobTestAppId = "ca-app-pub-3940256099942544~3347511713"
 val admobTestBannerUnit = "ca-app-pub-3940256099942544/6300978111"
+val admobTestInterstitialUnit = "ca-app-pub-3940256099942544/1033173712"
+val admobTestAppOpenUnit = "ca-app-pub-3940256099942544/3419835294"
 
 android {
     namespace = "com.nepsepulse.app"
@@ -55,10 +59,14 @@ android {
             applicationIdSuffix = ".debug"
             versionNameSuffix = "-debug"
             buildConfigField("String", "ADMOB_BANNER_UNIT_ID", "\"$admobTestBannerUnit\"")
+            buildConfigField("String", "ADMOB_INTERSTITIAL_UNIT_ID", "\"$admobTestInterstitialUnit\"")
+            buildConfigField("String", "ADMOB_APP_OPEN_UNIT_ID", "\"$admobTestAppOpenUnit\"")
             manifestPlaceholders["admobAppId"] = admobTestAppId
         }
         release {
             buildConfigField("String", "ADMOB_BANNER_UNIT_ID", "\"$admobProdBannerUnit\"")
+            buildConfigField("String", "ADMOB_INTERSTITIAL_UNIT_ID", "\"$admobProdInterstitialUnit\"")
+            buildConfigField("String", "ADMOB_APP_OPEN_UNIT_ID", "\"$admobProdAppOpenUnit\"")
             manifestPlaceholders["admobAppId"] = admobProdAppId
             isMinifyEnabled = true
             isShrinkResources = true

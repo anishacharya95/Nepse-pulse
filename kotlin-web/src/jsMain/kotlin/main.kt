@@ -314,6 +314,13 @@ fun go(route: String) {
     } catch (_: Throwable) {
     }
     render()
+    // Opportunistically ask the native shell for an interstitial at a major
+    // transition. The native side enforces the consent, frequency and cooldown
+    // gates, so this call is a no-op on web or when ads are unavailable.
+    try {
+        js("if (window.NP_NATIVE_ADS && typeof window.NP_NATIVE_ADS.requestInterstitial === 'function') { window.NP_NATIVE_ADS.requestInterstitial(); }")
+    } catch (_: Throwable) {
+    }
 }
 
 fun render() {
