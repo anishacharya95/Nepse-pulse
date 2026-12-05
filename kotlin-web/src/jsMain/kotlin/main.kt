@@ -45,6 +45,33 @@ var currentSymbol: String = ""
 private var refreshHook: (() -> Unit)? = null
 private var shellView: HTMLElement? = null
 
+private fun installPullToRefresh(root: HTMLElement, onRefresh: () -> Unit) {
+    var startY = 0.0
+    var tracking = false
+    root.addEventListener("touchstart", { event: dynamic ->
+        val touches = event.touches
+        val top = (window.asDynamic().scrollY ?: document.documentElement.asDynamic().scrollTop ?: 0).toString().toDoubleOrNull() ?: 0.0
+        if (touches != null && touches.length > 0 && top <= 1.0) {
+            startY = touches[0].clientY.toString().toDoubleOrNull() ?: 0.0
+            tracking = true
+        } else tracking = false
+        null
+    })
+    root.addEventListener("touchend", { event: dynamic ->
+        if (tracking) {
+            val changed = event.changedTouches
+            val endY = if (changed != null && changed.length > 0) changed[0].clientY.toString().toDoubleOrNull() ?: startY else startY
+            val distance = endY - startY
+            if (distance >= 84.0) {
+                toast("Refreshing market data…", "info")
+                onRefresh()
+            }
+        }
+        tracking = false
+        null
+    })
+}
+
 fun registerRefresh(hook: () -> Unit) {
     refreshHook = hook
 }
@@ -524,15 +551,7 @@ fun main() {
     // Warm the technical history cache once so screening screens open with data.
     loadTechnical { _, _ -> }
 
-    window.setInterval({
-        val hidden = document.asDynamic().hidden == true
-        if (!hidden) {
-            refreshHook?.invoke()
-        }
-        null
-    }, 30_000)
-
-    window.setInterval({
+    // Home and Market refresh only on an explicit pull-down or Refresh action.\n\n    window.setInterval({
         updateMarketPill()
         null
     }, 15_000)
