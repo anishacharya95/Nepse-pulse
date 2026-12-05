@@ -137,6 +137,7 @@ object TransactionStats {
         counts = restored.toMap()
         at = num(pick(saved, "savedAt")) ?: 0.0
         sessionDate = text(pick(saved, "sessionDate")) ?: ""
+        error = text(pick(saved, "error"))
     }
 
     // Once the exchange is closed, the persisted latest-session counts remain
@@ -157,6 +158,7 @@ object TransactionStats {
             saved.savedAt = at
             saved.sessionUpdatedAt = text(pick(Ctx.market, "updatedAt")) ?: ""
             saved.sessionDate = sessionDate
+            saved.error = error ?: ""
             Store.putJson("market-transaction-counts", saved)
         }
         loading = false
