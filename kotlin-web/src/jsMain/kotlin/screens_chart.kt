@@ -60,10 +60,43 @@ private fun sectorRangePoints(points: List<SectorChartPoint>, range: String): Li
     // means the latest completed session, shown against its previous close;
     // it does not pretend to be a minute-by-minute intraday feed.
     if (range == "1D") return points.takeLast(2)
-    val days = when (range) { "1W" -> 7; "1M" -> 31; "3M" -> 93; "6M" -> 186; else -> 366 }
+    val days = when (range) { "1W" -> 7; "1M" -> 31; "3M" -> 93; "6M" -> 186; "1Y" -> 366; "5Y" -> 1826; else -> 3660 }
     val filtered = points.filter { it.time >= nowMs() - days * 86_400_000.0 }
     return if (filtered.size >= 2) filtered else points.takeLast(if (range == "1W") 5 else 2)
 }
+private fun indexForecastCard(bars: List<Bar>, label: String): HTMLElement {
+    val panel = card("intelligence-card")
+    panel.appendChild(cardHead("Historical index outlook", label + " · completed daily candles only"))
+    if (bars.size < 80) {
+        panel.appendChild(emptyState("Not enough index history for a forecast",
+            "At least 80 verified daily candles are required. No future prices are invented."))
+        return panel
+    }
+    val latest = bars.last().close
+    val grid = el("div", "stat-grid")
+    for (horizon in listOf(1, 5, 20)) {
+        val odds = historicalAnalogueOdds(bars, horizon, 40)
+        val probability = odds.bullishProbability
+        val median = odds.medianReturn?.let { latest * (1.0 + it) }
+        val lower = odds.q10?.let { latest * (1.0 + it) }
+        val upper = odds.q90?.let { latest * (1.0 + it) }
+        val tile = el("div", "tool-card")
+        tile.appendChild(cardHead(horizon.toString() + "-session outlook", odds.samples.toString() + " historical analogues"))
+        if (probability == null) {
+            tile.appendChild(el("p", "muted small", "Insufficient comparable history to estimate a reliable frequency."))
+        } else {
+            tile.appendChild(statTile("HISTORICAL UP FREQUENCY", percent(probability * 100.0), "Observed analogue outcomes"))
+            tile.appendChild(statTile("MEDIAN INDEX LEVEL", price(median), "Historical median return applied to latest close"))
+            tile.appendChild(el("p", "muted small", "Historical 10–90% range: " + price(lower) + " to " + price(upper)))
+        }
+        grid.appendChild(tile)
+    }
+    panel.appendChild(grid)
+    panel.appendChild(el("p", "muted tiny",
+        "This is a historical analogue study, not a guaranteed prediction or investment recommendation. It uses only completed index candles."))
+    return panel
+}
+
 fun openSectorChart(name: String) { sectorChartSeed = name; currentSymbol = ""; go("charts") }
 
 fun advancedChartScreen(): HTMLElement {
@@ -93,6 +126,7 @@ fun advancedChartScreen(): HTMLElement {
     val rangeHost = el("div", "chart-ranges")
     val indicatorHost = el("div", "chart-toggles")
     val candleStyleHost = el("div", "chart-ranges")
+    val forecastHost = el("div")
     var candleStyle = "STANDARD"
     val chartControls = card("toolbar-card")
     var loadStock: () -> Unit = {}
@@ -165,10 +199,12 @@ fun advancedChartScreen(): HTMLElement {
                 selectedSector = value; comparedSectors.clear(); loadSector()
             })
             row.appendChild(actionButton("Refresh", "secondary", "refresh") { loadSector() })
+            val replayId = when (selectedSector) { "NEPSE Index" -> 58; "Sensitive Index" -> 57; else -> num(pick(sectors.firstOrNull { text(pick(it, "sector", "name")) == selectedSector }, "indexId"))?.toInt() ?: 58 }
+            row.appendChild(actionButton("Replay index", "ghost", "clock") { replaySymbolSeed = "INDEX:" + replayId; go("replay") })
             chartControls.appendChild(row)
             chartControls.appendChild(actionButton("View sector constituents", "secondary", "list") { if (selectedSector.isNotBlank()) openSectorConstituents(selectedSector) })
             val periods = el("div", "chart-ranges")
-            for ((key, label) in listOf("1D" to "1D", "1W" to "1W", "1M" to "1M", "3M" to "3M", "6M" to "6M", "1Y" to "1Y", "ALL" to "All")) {
+            for ((key, label) in listOf("1D" to "1D", "1W" to "1W", "1M" to "1M", "3M" to "3M", "6M" to "6M", "1Y" to "1Y", "5Y" to "5Y", "ALL" to "All")) {
                 periods.appendChild(chipButton(label, sectorRange == key) { sectorRange = key; paintMode(); loadSector() })
             }
             chartControls.appendChild(periods)
@@ -182,7 +218,7 @@ fun advancedChartScreen(): HTMLElement {
                 })
             }
             chartControls.appendChild(compare)
-            chartControls.appendChild(el("p", "muted small", "Sector history currently comes from daily NEPSE index graph points. Intraday sector candles are not available from this feed, so no intraday series is fabricated."))
+            chartControls.appendChild(el("p", "muted small", "Index and sector charts use daily OHLC candles where the historical archive supplies open, high, low and close. Intraday sector candles are not available, so no intraday series is fabricated."))
         }
     }
 
@@ -213,10 +249,12 @@ fun advancedChartScreen(): HTMLElement {
             statusLine.textContent = "Choose a sector to load its index history."; return@sectorLoad
         }
         chartTitle.textContent = if (names.size > 1) "Sector comparison" else selectedSector
-        chartMeta.textContent = sectorRange + " · Daily index history"
-        statusLine.textContent = "Loading verified sector history…"
+        chartMeta.textContent = sectorRange + " · Daily OHLC"
+        statusLine.textContent = "Loading long-range verified index history…"
         stockChart.destroy()
         chartHost.innerHTML = ""
+        forecastHost.innerHTML = ""
+        stockChart = NpKChart(chartHost, 420, intraday = false)
         fun loadOne(name: String, done: (List<SectorChartPoint>) -> Unit) {
             val coreIndexId = when (name) {
                 "NEPSE Index" -> 58
@@ -237,14 +275,39 @@ fun advancedChartScreen(): HTMLElement {
             }, onError = { done(emptyList()) })
         }
         if (names.size == 1) {
-            loadOne(names.first()) { points ->
-                if (mode != "sectors") return@loadOne
-                if (points.size < 2) statusLine.textContent = "No verified daily history is available for this sector and period."
-                else {
-                    chartHost.appendChild(sectorHistoryLineChart(points.map { it.time to it.value }, names.first()))
-                    val first = points.first(); val last = points.last()
-                    statusLine.textContent = points.size.toString() + " daily points · " + first.dateKey + " → " + last.dateKey +
-                        " · " + percent((last.value - first.value) / first.value * 100.0) + " over the selected period"
+            val name = names.first()
+            val coreId = when (name) {
+                "NEPSE Index" -> 58
+                "Sensitive Index" -> 57
+                else -> num(pick(sectors.firstOrNull { text(pick(it, "sector", "name")) == name }, "indexId"))?.toInt()
+            }
+            if (coreId == null) {
+                statusLine.textContent = "No verified index ID is available for this sector."
+            } else {
+                chartTitle.textContent = name
+                chartMeta.textContent = sectorRange + " · Daily OHLC candles"
+                fetchBars("INDEX:" + coreId, "D", 6000) { bars, error ->
+                    if (mode != "sectors") return@fetchBars
+                    if (bars.size < 2) {
+                        statusLine.textContent = error ?: "No verified daily OHLC history is available for " + name + "."
+                        stockChart.setData(emptyList())
+                    } else {
+                        val days = when (sectorRange) {
+                            "1D" -> 2; "1W" -> 7; "1M" -> 31; "3M" -> 93
+                            "6M" -> 186; "1Y" -> 366; "5Y" -> 1826; else -> Int.MAX_VALUE
+                        }
+                        val cutoff = if (days == Int.MAX_VALUE) 0.0 else nowMs() - days * 86_400_000.0
+                        val filtered = bars.filter { it.time >= cutoff }
+                        val data = if (filtered.size >= 2) filtered else bars.takeLast(2)
+                        stockChart.symbol = "INDEX:" + coreId
+                        stockChart.rangeLabel = sectorRange
+                        stockChart.intervalLabel = "D"
+                        stockChart.setData(data)
+                        val first = data.first(); val last = data.last()
+                        statusLine.textContent = data.size.toString() + " daily OHLC candles · " + barIsoDate(first.time) + " → " + barIsoDate(last.time) +
+                            " · " + percent((last.close - first.close) / first.close * 100.0) + " over the selected period"
+                        forecastHost.appendChild(indexForecastCard(bars, name))
+                    }
                 }
             }
         } else {
@@ -273,7 +336,7 @@ fun advancedChartScreen(): HTMLElement {
     }
 
     paintStockRanges(); paintIndicators(); paintCandleStyle(); paintMode()
-    body.appendChild(modeHost); body.appendChild(chartControls); body.appendChild(chartCard)
+    body.appendChild(modeHost); body.appendChild(chartControls); body.appendChild(chartCard); body.appendChild(forecastHost)
     loadSectors { rows ->
         sectors = rows
         if (selectedSector.isBlank() && rows.isNotEmpty()) selectedSector = text(pick(rows[0], "sector", "name")) ?: ""
