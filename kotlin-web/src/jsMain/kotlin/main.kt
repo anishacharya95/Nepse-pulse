@@ -273,25 +273,92 @@ private fun buildBottomNav(): HTMLElement {
 }
 
 private fun openMoreSheet() {
-    modal("All sections") { body ->
-        for (group in groups) {
-            val routes = ROUTES.filter { it.group == group && it.nav }
-            if (routes.isEmpty()) continue
-            body.appendChild(el("div", "nav-group-label", group.uppercase()))
-            val grid = el("div", "more-grid")
-            for (route in routes) {
-                val tile = el("button", "more-tile")
-                tile.appendChild(icon(route.icon, 18))
-                tile.appendChild(el("span", "", route.label))
-                tile.onClick {
-                    (body.parentElement?.parentElement as? HTMLElement)?.remove()
-                    go(route.id)
-                }
-                grid.appendChild(tile)
-            }
-            body.appendChild(grid)
-        }
+    document.getElementById("premium-more-overlay")?.remove()
+
+    val overlay = el("div", "premium-more-overlay")
+    overlay.id = "premium-more-overlay"
+
+    val backdrop = el("button", "premium-more-backdrop")
+    backdrop.setAttribute("aria-label", "Close navigation menu")
+    backdrop.onClick { overlay.remove() }
+    overlay.appendChild(backdrop)
+
+    val drawer = el("aside", "premium-more-drawer")
+    drawer.setAttribute("role", "dialog")
+    drawer.setAttribute("aria-label", "More navigation")
+
+    val head = el("div", "premium-drawer-head")
+    val brand = el("div", "premium-drawer-brand")
+    brand.appendChild(brandMark())
+    val brandCopy = el("div")
+    brandCopy.appendChild(el("div", "brand-name", "NEPSE PULSE"))
+    brandCopy.appendChild(el("div", "brand-tag", "MARKET INTELLIGENCE"))
+    brand.appendChild(brandCopy)
+    head.appendChild(brand)
+
+    val close = iconButton("close", "Close menu") { overlay.remove() }
+    close.classList.add("premium-drawer-close")
+    head.appendChild(close)
+    drawer.appendChild(head)
+
+    val accountCard = el("button", "premium-drawer-account")
+    val avatar = el("span", "premium-drawer-avatar", if (Auth.signedIn) Auth.initials() else "N")
+    accountCard.appendChild(avatar)
+    val accountCopy = el("span", "premium-drawer-account-copy")
+    accountCopy.appendChild(el("strong", "", if (Auth.signedIn) Auth.displayName() else "Your NEPSE workspace"))
+    accountCopy.appendChild(el("small", "", if (Auth.signedIn) "Account and preferences" else "Sign in to sync your portfolio"))
+    accountCard.appendChild(accountCopy)
+    accountCard.appendChild(icon("chevron-right", 16))
+    accountCard.onClick {
+        overlay.remove()
+        go("profile")
     }
+    drawer.appendChild(accountCard)
+
+    val scroll = el("div", "premium-drawer-scroll")
+    for (group in groups) {
+        val routes = ROUTES.filter { it.group == group && it.nav }
+        if (routes.isEmpty()) continue
+
+        val section = el("section", "premium-drawer-section")
+        section.appendChild(el("div", "premium-drawer-section-label", group))
+        val list = el("div", "premium-drawer-list")
+        for (route in routes) {
+            val item = el("button", "premium-drawer-item")
+            if (route.id == currentRoute) item.classList.add("active")
+            val itemIcon = el("span", "premium-drawer-item-icon")
+            itemIcon.appendChild(icon(route.icon, 17))
+            item.appendChild(itemIcon)
+            item.appendChild(el("span", "premium-drawer-item-label", route.label))
+            if (route.id == currentRoute) item.appendChild(icon("check", 15))
+            item.onClick {
+                overlay.remove()
+                go(route.id)
+            }
+            list.appendChild(item)
+        }
+        section.appendChild(list)
+        scroll.appendChild(section)
+    }
+    drawer.appendChild(scroll)
+
+    val footer = el("div", "premium-drawer-footer")
+    val themeButton = el("button", "premium-drawer-footer-action")
+    themeButton.appendChild(icon(if (Theme.current == "dark") "sun" else "moon", 17))
+    themeButton.appendChild(el("span", "", if (Theme.current == "dark") "Light appearance" else "Dark appearance"))
+    themeButton.onClick {
+        Theme.toggle()
+        applyThemeToBody()
+        themeButton.innerHTML = ""
+        themeButton.appendChild(icon(if (Theme.current == "dark") "sun" else "moon", 17))
+        themeButton.appendChild(el("span", "", if (Theme.current == "dark") "Light appearance" else "Dark appearance"))
+    }
+    footer.appendChild(themeButton)
+    footer.appendChild(el("span", "premium-drawer-version", "NEPSE PULSE  ·  v" + APP_VERSION))
+    drawer.appendChild(footer)
+
+    overlay.appendChild(drawer)
+    document.body?.appendChild(overlay)
 }
 
 fun openSymbol(symbol: String) {
