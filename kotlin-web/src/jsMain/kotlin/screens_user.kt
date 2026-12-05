@@ -627,6 +627,98 @@ fun eventsScreen(kind: String): HTMLElement {
             return
         }
 
+        if (!ipo) {
+            Http.get("/api/corporate-actions?limit=1000", ttlMs = 300_000.0, force = force, timeoutMs = 60_000, onData = { payload ->
+                checkedAt = js("new Date()").toLocaleTimeString() as String
+                host.innerHTML = ""
+                val wrap = el("div", "events")
+                val events = rowsOf(payload?.data).distinctBy { item ->
+                    listOf(
+                        text(pick(item, "symbol")) ?: "",
+                        text(pick(item, "category")) ?: "",
+                        text(pick(item, "title")) ?: "",
+                        text(pick(item, "eventDate", "date")) ?: ""
+                    ).joinToString("|")
+                }
+                val categories = listOf("All", "Dividend", "Bonus shares", "Rights issue", "Book closure")
+                var selectedCategory = "All"
+                val toolbar = card("toolbar-card")
+                val row = el("div", "toolbar")
+                val input = field("Filter by company or action", "search", query)
+                row.appendChild(input)
+                row.appendChild(actionButton("Reload", "ghost", "refresh") { paint(true) })
+                toolbar.appendChild(row)
+                toolbar.appendChild(el("p", "muted small",
+                    integer(events.size.toDouble()) + " archived company actions · checked " + checkedAt))
+                wrap.appendChild(toolbar)
+                val counts = categories.drop(1).associateWith { category ->
+                    events.count { (text(pick(it, "category")) ?: "").equals(category, true) }
+                }
+                val summary = card("corporate-summary")
+                summary.appendChild(cardHead("Corporate action overview", "Dividend, bonus, rights and book-closure records"))
+                val grid = el("div", "corporate-summary-grid")
+                for ((label, count) in counts) {
+                    val tile = el("div", "corporate-summary-tile")
+                    tile.appendChild(el("span", "muted small", label))
+                    tile.appendChild(el("strong", "mono", integer(count.toDouble())))
+                    grid.appendChild(tile)
+                }
+                summary.appendChild(grid)
+                wrap.appendChild(summary)
+                val filters = el("div", "corporate-filters")
+                val listHost = el("div", "event-list")
+                fun renderActions() {
+                    filters.innerHTML = ""
+                    for (category in categories) filters.appendChild(chipButton(
+                        if (category == "All") "All (" + events.size + ")" else category + " (" + (counts[category] ?: 0) + ")",
+                        selectedCategory == category
+                    ) { selectedCategory = category; renderActions() })
+                    listHost.innerHTML = ""
+                    val filtered = events.filter { item ->
+                        val category = text(pick(item, "category")) ?: "Other"
+                        val searchable = listOfNotNull(text(pick(item, "symbol")), text(pick(item, "title")), text(pick(item, "description"))).joinToString(" ")
+                        (selectedCategory == "All" || category.equals(selectedCategory, true)) &&
+                            (query.isBlank() || searchable.contains(query, true))
+                    }.sortedByDescending { text(pick(it, "eventDate", "date")) ?: "" }
+                    if (filtered.isEmpty()) {
+                        val error = text(pick(payload, "error")) ?: "The connected archive returned no matching records. Try Reload later."
+                        listHost.appendChild(emptyState(
+                            if (events.isEmpty()) "Corporate actions are temporarily unavailable" else "No matching actions",
+                            if (events.isEmpty()) error else "Change the category or company filter."
+                        ))
+                    } else for (item in filtered.take(150)) {
+                        val symbol = text(pick(item, "symbol")) ?: "Company"
+                        val category = text(pick(item, "category")) ?: "Corporate action"
+                        val title = text(pick(item, "title")) ?: (symbol + " · " + category)
+                        val detail = text(pick(item, "description", "detail")) ?: ""
+                        val date = text(pick(item, "eventDate", "date")) ?: ""
+                        val node = card("event-card corporate-event-card")
+                        val head = el("div", "event-head")
+                        val copy = el("div")
+                        copy.appendChild(badge(category, "neutral"))
+                        copy.appendChild(el("div", "event-title", title))
+                        if (detail.isNotBlank()) copy.appendChild(el("p", "event-detail", detail.take(420)))
+                        head.appendChild(copy)
+                        val side = el("div", "event-side")
+                        side.appendChild(el("span", "event-date", if (date.isNotBlank()) shortDate(date) else "Date not provided"))
+                        head.appendChild(side)
+                        node.appendChild(head)
+                        listHost.appendChild(node)
+                    }
+                }
+                input.addEventListener("input", { query = input.value; renderActions() })
+                wrap.appendChild(filters)
+                wrap.appendChild(cardHead("Corporate action calendar", "Records sorted by the date supplied in the archive"))
+                wrap.appendChild(listHost)
+                renderActions()
+                body.appendChild(wrap)
+            }, onError = { message ->
+                host.innerHTML = ""
+                host.appendChild(emptyState("Corporate actions unavailable", message))
+            })
+            return
+        }
+
         loadFeed(listOf(
             "/api/production/events" to "Events",
             "/api/production/notices" to "Notices",
