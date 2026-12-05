@@ -190,10 +190,10 @@ fun advancedChartScreen(): HTMLElement {
         }
     }
 
-    loadSector = {
+    loadSector = sectorLoad@{
         val names = if (comparedSectors.size >= 2) comparedSectors.toList() else listOf(selectedSector)
         if (names.firstOrNull().isNullOrBlank()) {
-            statusLine.textContent = "Choose a sector to load its index history."; return@loadSector
+            statusLine.textContent = "Choose a sector to load its index history."; return@sectorLoad
         }
         chartTitle.textContent = if (names.size > 1) "Sector comparison" else selectedSector
         chartMeta.textContent = sectorRange + " · Daily index history"
