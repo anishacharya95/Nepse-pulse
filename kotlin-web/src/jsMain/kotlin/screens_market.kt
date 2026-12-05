@@ -510,7 +510,11 @@ fun dashboardScreen(): HTMLElement {
             hero.appendChild(indexCard)
 
             val side = card("breadth-card")
-            side.appendChild(cardHead("Market breadth", "Verified full-market advancing, unchanged and declining counts"))
+            val breadthComplete = payload?.breadthComplete == true
+            val breadthSource = text(pick(payload, "breadthSource")) ?: "quote feed"
+            val breadthTitle = if (breadthComplete) "Verified full-market advancing, unchanged and declining counts"
+                else "Observed market breadth · partial feed coverage"
+            side.appendChild(cardHead("Market breadth", breadthTitle))
             val breadthStats = el("div", "breadth-stats")
             val upTile = el("div", "breadth-stat up")
             upTile.appendChild(el("span", "breadth-num", breadth.first?.toString() ?: "—"))
@@ -525,13 +529,21 @@ fun dashboardScreen(): HTMLElement {
             side.appendChild(breadthStats)
             side.appendChild(breadthBar(breadth.first ?: 0, breadth.second ?: 0, breadth.third ?: 0))
             if (breadth.first == null || breadth.second == null || breadth.third == null) {
-                side.appendChild(el("p", "muted small", "Full-market breadth is unavailable because the current quote feed does not confirm complete listed-stock coverage. Partial counts are not shown as market totals."))
+                side.appendChild(el("p", "muted small", "Breadth is unavailable: the provider has not supplied enough current price-change data to classify securities."))
+            } else if (!breadthComplete) {
+                val covered = num(pick(payload, "breadthCovered"))?.toInt()
+                    ?: (breadth.first + breadth.second + breadth.third)
+                val note = if (breadthSource == "yonepse-fallback")
+                    "Fallback snapshot · " + integer(covered.toDouble()) + " classified securities · not a verified full-market total"
+                else
+                    "Live quote coverage · " + integer(covered.toDouble()) + " classified securities · partial feed, not a full-market total"
+                side.appendChild(el("p", "muted small", note))
             }
             val ratio = if ((breadth.second ?: 0) > 0) (breadth.first ?: 0).toDouble() / (breadth.second ?: 1) else null
             val insights = el("div", "breadth-insights")
             insights.appendChild(pair("Advance / decline ratio", if (ratio == null) "—" else fixed(ratio, 2)))
             val verifiedBreadthCount = (breadth.first ?: 0) + (breadth.second ?: 0) + (breadth.third ?: 0)
-            insights.appendChild(pair("Verified session coverage", if (verifiedBreadthCount > 0) integer(verifiedBreadthCount.toDouble()) + " securities" else "Unavailable"))
+            insights.appendChild(pair(if (breadthComplete) "Verified full-market coverage" else "Classified securities", if (verifiedBreadthCount > 0) integer(verifiedBreadthCount.toDouble()) + " securities" else "Unavailable"))
             insights.appendChild(pair(
                 "Breadth read",
                 when {
@@ -642,13 +654,12 @@ fun dashboardScreen(): HTMLElement {
                 turnTable.empty("No turnover data available for this session.")
             } else {
                 for (quote in leaders) {
-                    val changeLabel = when {
-                        quote.change != null && quote.changePercent != null ->
-                            changePoints(quote.change) + " · " + percent(quote.changePercent)
-                        quote.changePercent != null -> percent(quote.changePercent)
-                        quote.change != null -> changePoints(quote.change)
-                        else -> "—"
-                    }
+                    // Keep the CHANGE cell compact so it stays inside its
+                    // column on narrow Android screens; percentage is the clearest
+                    // comparable movement metric for a ranked turnover list.
+                    val changeLabel = quote.changePercent?.let { percent(it) }
+                        ?: quote.change?.let { changePoints(it) }
+                        ?: "—"
                     turnTable.row(listOf(
                         el("div", "symbol-cell tone-" + quote.tone, quote.symbol),
                         el("div", "", rupees(quote.turnover)),
