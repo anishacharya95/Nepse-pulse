@@ -223,3 +223,192 @@ fun floorsheetScreen(): HTMLElement {
     registerRefresh { }
     return root
 }
+
+
+// ---------------------------------------------------------------- daily broker intelligence
+
+private data class DailyBrokerFlow(
+    val key: String,
+    val label: String,
+    var buy: Double = 0.0,
+    var sell: Double = 0.0,
+    var buyContracts: Int = 0,
+    var sellContracts: Int = 0
+) {
+    val net: Double get() = buy - sell
+    val total: Double get() = buy + sell
+}
+
+private fun brokerIdentity(row: dynamic, buyer: Boolean): Pair<String, String>? {
+    val prefix = if (buyer) "buyer" else "seller"
+    val name = text(pick(row,
+        prefix + "BrokerName", prefix + "Name", prefix + "Broker",
+        if (buyer) "buyer" else "seller"
+    )) ?: return null
+    val id = text(pick(row,
+        prefix + "BrokerId", prefix + "BrokerCode",
+        prefix + "BrokerNumber", prefix + "MemberId"
+    ))
+    val cleanName = if (name.all { it.isDigit() }) "Broker " + name else name
+    return Pair(id ?: name.lowercase(), cleanName)
+}
+
+private fun tradeAmount(row: dynamic): Double? {
+    val amount = num(pick(row, "amount", "contractAmount", "tradeAmount", "totalAmount"))
+    if (amount != null && amount > 0.0) return amount
+    val quantity = num(pick(row, "quantity", "contractQuantity", "tradeQuantity"))
+    val rate = num(pick(row, "rate", "contractRate", "tradeRate"))
+    return if (quantity != null && rate != null && quantity > 0.0 && rate > 0.0) quantity * rate else null
+}
+
+private fun aggregateDailyBrokerFlows(rows: List<dynamic>): List<DailyBrokerFlow> {
+    val flows = LinkedHashMap<String, DailyBrokerFlow>()
+    for (trade in rows) {
+        val amount = tradeAmount(trade) ?: continue
+        val buyer = brokerIdentity(trade, true)
+        val seller = brokerIdentity(trade, false)
+        if (buyer != null) {
+            val flow = flows.getOrPut(buyer.first) { DailyBrokerFlow(buyer.first, buyer.second) }
+            flow.buy += amount
+            flow.buyContracts += 1
+        }
+        if (seller != null) {
+            val flow = flows.getOrPut(seller.first) { DailyBrokerFlow(seller.first, seller.second) }
+            flow.sell += amount
+            flow.sellContracts += 1
+        }
+    }
+    return flows.values.toList()
+}
+
+private fun dailyBrokerTable(flows: List<DailyBrokerFlow>, emptyMessage: String): HTMLElement {
+    val table = dataTable(listOf("BROKER", "BUY VALUE", "SELL VALUE", "NET FLOW", "CONTRACTS"), setOf(1, 2, 3, 4))
+    if (flows.isEmpty()) {
+        table.empty(emptyMessage)
+    } else {
+        val sorted = flows.sortedByDescending { it.buy }
+        for (flow in sorted.take(25)) {
+            val broker = el("div", "broker-cell")
+            broker.appendChild(el("strong", "", flow.label))
+            broker.appendChild(el("small", "", "Buy " + flow.buyContracts + " · Sell " + flow.sellContracts))
+            table.row(listOf(
+                broker,
+                el("div", "mono", rupees(flow.buy)),
+                el("div", "mono", rupees(flow.sell)),
+                el("div", "mono tone-" + toneOf(flow.net), rupees(flow.net)),
+                el("div", "mono", integer((flow.buyContracts + flow.sellContracts).toDouble()))
+            ))
+        }
+    }
+    return table.root.parentElement as HTMLElement
+}
+
+fun dailyBrokerIntelligenceScreen(): HTMLElement {
+    val root = el("div", "screen")
+    root.appendChild(pageHead(
+        "DAILY MARKET FLOW",
+        "Daily Broker Intelligence",
+        "Understand today's verified broker activity from executed NEPSE floorsheet contracts."
+    ))
+    val body = el("div", "screen-body")
+    root.appendChild(body)
+    var symbolFilter = ""
+    val search = field("Filter by stock symbol (e.g. NABIL)", "search", "")
+    val content = el("div")
+    search.addEventListener("input", {
+        symbolFilter = search.value.trim().uppercase()
+        paint()
+    })
+
+    fun load(force: Boolean = false) {
+        body.innerHTML = ""
+        body.appendChild(loadingState("Loading today's executed floorsheet…"))
+        loadFloorsheet(force) { ok, error ->
+            body.innerHTML = ""
+            if (!ok) {
+                body.appendChild(errorState(error ?: "Today's floorsheet is unavailable.") { load(true) })
+                return@loadFloorsheet
+            }
+            body.appendChild(content)
+            paint()
+        }
+    }
+
+    paint = {
+        content.innerHTML = ""
+        val allRows = FloorsheetStore.rows
+        val rows = allRows.filter {
+            symbolFilter.isBlank() || (text(pick(it, "symbol", "stockSymbol")) ?: "").contains(symbolFilter, true)
+        }
+        val flows = aggregateDailyBrokerFlows(rows)
+        val totalBuy = flows.sumOf { it.buy }
+        val totalSell = flows.sumOf { it.sell }
+        val contracts = rows.size
+
+        val meta = card("toolbar-card")
+        val metaRow = el("div", "toolbar")
+        metaRow.appendChild(el("span", "badge badge-live", "TODAY'S FLOORSheet".uppercase()))
+        metaRow.appendChild(el("span", "muted small",
+            (if (FloorsheetStore.businessDate.isNotBlank()) "Business date " + shortDate(FloorsheetStore.businessDate) else "Current floorsheet snapshot") +
+                " · " + integer(contracts.toDouble()) + " contracts"))
+        metaRow.appendChild(actionButton("Refresh", "ghost", "refresh") { load(true) })
+        meta.appendChild(metaRow)
+        meta.appendChild(el("p", "muted small", "Buy and sell values are calculated from executed contracts in the available daily floorsheet. This view does not imply historical broker positioning."))
+        content.appendChild(meta)
+
+        val stats = el("div", "grid-3")
+        fun addStat(label: String, value: String, hint: String, tone: String = "") {
+            val item = el("div", "stat")
+            item.appendChild(el("div", "stat-label", label))
+            item.appendChild(el("div", "stat-row"))
+            val valueNode = el("div", "stat-value" + if (tone.isNotBlank()) " tone-" + tone else "", value)
+            item.appendChild(valueNode)
+            item.appendChild(el("div", "muted small", hint))
+            stats.appendChild(item)
+        }
+        addStat("BUY VALUE", rupees(totalBuy), "Sum of buyer-side contract value")
+        addStat("SELL VALUE", rupees(totalSell), "Sum of seller-side contract value")
+        addStat("BROKERS", integer(flows.size.toDouble()), "Brokers found in this floorsheet")
+        content.appendChild(stats)
+
+        val filterCard = card("toolbar-card")
+        filterCard.appendChild(cardHead("Stock-level broker activity", "Leave blank to analyze the full day's floorsheet"))
+        filterCard.appendChild(search)
+        if (symbolFilter.isNotBlank()) {
+            filterCard.appendChild(el("p", "muted small", "Showing only contracts matching " + symbolFilter + " · " + rows.size + " trades"))
+        }
+        content.appendChild(filterCard)
+
+        val rankings = el("div", "grid-2")
+        val buyers = card()
+        buyers.appendChild(cardHead("Top buying brokers", "Ranked by executed buyer-side value"))
+        buyers.appendChild(dailyBrokerTable(flows.sortedByDescending { it.buy }, "No buyer-side broker values are available for this selection."))
+        rankings.appendChild(buyers)
+        val sellers = card()
+        sellers.appendChild(cardHead("Top selling brokers", "Ranked by executed seller-side value"))
+        sellers.appendChild(dailyBrokerTable(flows.sortedByDescending { it.sell }, "No seller-side broker values are available for this selection."))
+        rankings.appendChild(sellers)
+        content.appendChild(rankings)
+
+        val netCard = card()
+        netCard.appendChild(cardHead("Net broker flow", "Positive means more buyer-side value; negative means more seller-side value in today's contracts"))
+        val netTable = dataTable(listOf("BROKER", "BUY VALUE", "SELL VALUE", "NET BUY / SELL"), setOf(1, 2, 3))
+        val ranked = flows.sortedByDescending { kotlin.math.abs(it.net) }
+        if (ranked.isEmpty()) netTable.empty("No broker flow can be calculated from the available contract fields.")
+        else for (flow in ranked.take(40)) {
+            netTable.row(listOf(
+                el("div", "broker-cell", flow.label),
+                el("div", "mono", rupees(flow.buy)),
+                el("div", "mono", rupees(flow.sell)),
+                el("div", "mono tone-" + toneOf(flow.net), rupees(flow.net))
+            ))
+        }
+        netCard.appendChild(netTable.root.parentElement as HTMLElement)
+        content.appendChild(netCard)
+    }
+
+    var paint: () -> Unit = {}
+    load()
+    registerRefresh { load(true) }
+    return root
+}
