@@ -23,27 +23,41 @@ private fun newsNotificationCard(): HTMLElement {
     val status = el("p", "muted small")
     val button = actionButton("Enable news notifications", "primary", "bell") {
         try {
-            val notification = window.asDynamic().Notification
-            if (notification == null || notification == undefined) {
-                status.textContent = "Push notifications are not supported in this app view yet. The news feed will still refresh whenever you open it."
+            val nativeApp = window.asDynamic().NP_NATIVE_APP
+            if (nativeApp != null && nativeApp != undefined &&
+                nativeApp.requestNewsNotificationPermission != null) {
+                val result = nativeApp.requestNewsNotificationPermission().toString()
+                if (result == "granted") {
+                    Store.put("news-notifications", "enabled")
+                    status.textContent = "Android notification permission is already granted. News push delivery still needs the server sender to be configured."
+                    button.asDynamic().disabled = true
+                    button.textContent = "Permission granted"
+                } else {
+                    status.textContent = "Android has been asked to show the notification permission prompt. Allow NEPSE Pulse to continue."
+                }
             } else {
-                val permission = notification.requestPermission()
-                permission.then({ result: dynamic ->
-                    val value = result.toString()
-                    if (value == "granted") {
-                        Store.put("news-notifications", "enabled")
-                        status.textContent = "Notification permission granted on this device."
-                        button.asDynamic().disabled = true
-                        button.textContent = "Notifications enabled"
-                    } else {
-                        Store.put("news-notifications", "denied")
-                        status.textContent = "Notifications were not enabled. You can change this later in your device or browser settings."
-                    }
-                    null
-                })
+                val notification = window.asDynamic().Notification
+                if (notification == null || notification == undefined) {
+                    status.textContent = "Notifications are not supported in this app view. The news feed remains available inside NEPSE Pulse."
+                } else {
+                    val permission = notification.requestPermission()
+                    permission.then({ result: dynamic ->
+                        val value = result.toString()
+                        if (value == "granted") {
+                            Store.put("news-notifications", "enabled")
+                            status.textContent = "Notification permission granted. Background push still depends on platform delivery setup."
+                            button.asDynamic().disabled = true
+                            button.textContent = "Permission granted"
+                        } else {
+                            Store.put("news-notifications", "denied")
+                            status.textContent = "Notifications were not enabled. You can change this later in your device or browser settings."
+                        }
+                        null
+                    })
+                }
             }
         } catch (_: Throwable) {
-            status.textContent = "Notification permission is unavailable in this app view. News remains available inside NEPSE Pulse."
+            status.textContent = "Notification permission is unavailable. News remains available inside NEPSE Pulse."
         }
     }
     if (Store.get("news-notifications") == "enabled") {
@@ -57,7 +71,7 @@ private fun newsNotificationCard(): HTMLElement {
     }
     panel.appendChild(button)
     panel.appendChild(status)
-    panel.appendChild(el("p", "muted small", "Background push delivery on Android requires the app's push-notification service to be configured. This control requests permission only where the platform supports it."))
+    panel.appendChild(el("p", "muted small", "Background push delivery on Android requires the app's push-notification service to be configured. On Android, this asks for the system notification permission only after the user taps Enable. Background push delivery still requires Firebase/server sender configuration."))
     return panel
 }
 
