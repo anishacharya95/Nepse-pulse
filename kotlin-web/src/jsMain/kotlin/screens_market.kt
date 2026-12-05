@@ -290,6 +290,7 @@ fun flowCard(
     }
     panel.appendChild(table.root.parentElement as HTMLElement)
     panel.appendChild(el("p", "muted small", integer(rows.size.toDouble()) + " ranked securities"))
+    if (error != null) panel.appendChild(el("p", "muted small", error))
     return panel
 }
 
