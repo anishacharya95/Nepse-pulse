@@ -199,6 +199,7 @@ fun advancedChartScreen(): HTMLElement {
         chartTitle.textContent = if (names.size > 1) "Sector comparison" else selectedSector
         chartMeta.textContent = sectorRange + " · Daily index history"
         statusLine.textContent = "Loading verified sector history…"
+        stockChart.destroy()
         chartHost.innerHTML = ""
         fun loadOne(name: String, done: (List<SectorChartPoint>) -> Unit) {
             val row = sectors.firstOrNull { text(pick(it, "sector", "name")) == name }
