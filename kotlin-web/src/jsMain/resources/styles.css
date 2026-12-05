@@ -677,6 +677,11 @@ h3 { font-size: 14px; margin: 0; }
 .td { flex: 1 1 0; min-width: 0; font-size: 11.5px; color: var(--text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .td:first-child { flex: 1.45 1 0; }
 .td.num { text-align: right; font-variant-numeric: tabular-nums; }
+/* Turnover leader CHANGE values are intentionally compact percentages;
+   clip instead of appending an ellipsis on narrow phone layouts. */
+.turnover-leaders-table .td { font-size: 10px; text-overflow: clip; padding-inline: 2px; }
+.turnover-leaders-table .td:first-child { flex: 1.1 1 0; }
+.turnover-leaders-table .td:last-child { flex: 0.85 1 0; }
 .tbody .tr .td:first-child { color: var(--text); }
 .symbol-cell { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .symbol-cell strong { font-family: var(--font-mono); font-size: 11.5px; font-weight: 700; color: var(--text); }
