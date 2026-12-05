@@ -12,6 +12,7 @@ val ROUTES = listOf(
     Route("news", "News & daily brief", "newspaper", "Markets"),
     Route("sectors", "Sector heatmap", "sectors", "Markets"),
     Route("structure", "Market structure", "structure", "Markets"),
+    Route("report", "Daily market report", "chart", "Markets"),
     Route("xray", "Stock X-Ray", "xray", "Research"),
     Route("screener", "Stock screener", "screener", "Research"),
     Route("fundamental", "Fundamental scanner", "calculator", "Research"),
@@ -462,6 +463,7 @@ fun render() {
         "compare" -> comparisonScreen()
         "sectors" -> sectorsScreen()
         "structure" -> marketStructureScreen()
+        "report" -> reportScreen()
         "traders" -> tradersScreen()
         "portfolio" -> portfolioScreen()
         "watchlist" -> watchlistScreen()
