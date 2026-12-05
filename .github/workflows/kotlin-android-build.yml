@@ -44,7 +44,7 @@ jobs:
 
       - name: Compile Kotlin/JS production app
         working-directory: kotlin-web
-        run: gradle jsBrowserProductionWebpack --no-daemon
+        run: bash -c 'set -o pipefail; gradle jsBrowserProductionWebpack --no-daemon 2>&1 | tail -n 120'
 
       - name: Package compiled app into native Kotlin Android assets
         shell: bash
