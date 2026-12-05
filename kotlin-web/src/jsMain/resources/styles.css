@@ -1355,3 +1355,24 @@ body.native-app .toast-host { bottom: 82px; }
   .fair-value-heading { flex-direction:column; }
   .fair-value-ltp { font-size:21px; }
 }
+
+
+/* ---------------------------------------------------------------- sector rotation map */
+.sector-rotation-card { display: flex; flex-direction: column; gap: 12px; }
+.sector-rotation-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.sector-rotation-quadrant { min-width: 0; padding: 13px; border: 1px solid var(--border); border-radius: 13px; background: var(--surface-2); }
+.sector-rotation-quadrant.quadrant-leading { border-top: 2px solid var(--up); }
+.sector-rotation-quadrant.quadrant-improving { border-top: 2px solid var(--accent-2); }
+.sector-rotation-quadrant.quadrant-weakening { border-top: 2px solid var(--warn); }
+.sector-rotation-quadrant.quadrant-lagging { border-top: 2px solid var(--down); }
+.sector-rotation-title { color: var(--text); font-size: 12px; font-weight: 800; letter-spacing: .04em; }
+.sector-rotation-caption { color: var(--muted); font-size: 10px; line-height: 1.4; margin: 3px 0 9px; }
+.sector-rotation-item { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; padding: 8px 0; border: 0; border-top: 1px solid var(--border-soft); background: transparent; color: var(--text); text-align: left; cursor: pointer; }
+.sector-rotation-item:hover { background: var(--surface-3); }
+.sector-rotation-copy { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.sector-rotation-copy strong { font-size: 11px; font-weight: 650; }
+.sector-rotation-copy small { color: var(--muted); font-size: 9px; }
+.sector-rotation-return { flex: 0 0 auto; font-family: var(--font-mono); font-size: 11px; font-weight: 700; }
+@media (max-width: 620px) {
+  .sector-rotation-grid { grid-template-columns: 1fr; }
+}
