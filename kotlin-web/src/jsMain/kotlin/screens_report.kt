@@ -346,7 +346,7 @@ fun captureNodePng(node: HTMLElement, filename: String) {
         val canvas = document.createElement("canvas") as HTMLCanvasElement
         canvas.width = width * 2
         canvas.height = height * 2
-        val ctx = canvas.getContext("2d") as dynamic
+        val ctx: dynamic = canvas.getContext("2d")
         ctx.scale(2.0, 2.0)
         ctx.drawImage(img, 0.0, 0.0)
         js("URL.revokeObjectURL(url)")
