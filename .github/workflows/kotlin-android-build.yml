@@ -1,7 +1,10 @@
 name: NEPSE Pulse Native Kotlin Android Build (Market UI Fixes)
 
 on:
-  # Keep Android packaging manual after this requested validation build.
+  push:
+    branches: [kotlin-migration]
+    paths:
+      - "kotlin-web/src/jsMain/kotlin/screens_market.kt"
   workflow_dispatch:
 
 permissions:
