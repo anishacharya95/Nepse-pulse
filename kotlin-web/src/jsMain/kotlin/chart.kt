@@ -740,6 +740,13 @@ fun multiLineChart(
 
 
 // ---------------------------------------------------------------- sector index line chart
+private fun sectorChartDate(ms: Double): String {
+    val date = js("new Date")(ms)
+    val year = date.getFullYear().toString()
+    val month = (date.getMonth() as Int + 1).toString().padStart(2, '0')
+    val day = date.getDate().toString().padStart(2, '0')
+    return year + "-" + month + "-" + day
+}
 fun sectorHistoryLineChart(points: List<Pair<Double, Double>>, label: String): HTMLElement {
     val wrap = el("div", "chart kchart sector-history-chart")
     wrap.appendChild(el("div", "kchart-legend", label + " · NEPSE sector index"))
@@ -782,7 +789,7 @@ fun sectorHistoryLineChart(points: List<Pair<Double, Double>>, label: String): H
         ctx.lineTo(x(points.size - 1), top + plotHeight); ctx.lineTo(x(0), top + plotHeight); ctx.closePath()
         ctx.fillStyle = fill; ctx.fill()
         ctx.fillStyle = muted
-        val firstDate = chartDay(points.first().first); val lastDate = chartDay(points.last().first)
+        val firstDate = sectorChartDate(points.first().first); val lastDate = sectorChartDate(points.last().first)
         ctx.fillText(firstDate, left, height - 8.0)
         ctx.fillText(lastDate, max(left + plotWidth - (ctx.measureText(lastDate).width as Double), left), height - 8.0)
         ctx.fillStyle = accent; ctx.beginPath()
