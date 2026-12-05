@@ -260,7 +260,8 @@ class NpKChart(
         if (bars.isEmpty()) return emptyList()
         val end = viewEnd.coerceIn(0, bars.size)
         val start = max(0, end - viewCount)
-        val source = displayBars()\n        return if (end <= start) emptyList() else source.subList(start, end)
+        val source = displayBars()
+        return if (end <= start) emptyList() else source.subList(start, end)
     }
 
     private fun visibleStart(): Int {
@@ -274,7 +275,8 @@ class NpKChart(
         if (symbol.isNotBlank()) parts.add(symbol)
         if (rangeLabel.isNotBlank()) parts.add(rangeLabel)
         parts.add(intervalLabel)
-        if (candleStyle == "HEIKIN_ASHI") parts.add("Heikin-Ashi")\n        legend.textContent = parts.joinToString(" · ")
+        if (candleStyle == "HEIKIN_ASHI") parts.add("Heikin-Ashi")
+        legend.textContent = parts.joinToString(" · ")
         if (bar == null) {
             ohlcLine.textContent = ""
             return
@@ -331,7 +333,8 @@ class NpKChart(
         val volumeTop = priceTop + priceHeight + 6.0
 
         val start = visibleStart()
-        val chartBars = displayBars()\n        val closes = closesOf(chartBars)
+        val chartBars = displayBars()
+        val closes = closesOf(chartBars)
         val overlayValues = ArrayList<Double>()
         val ema20 = if ("EMA20" in indicatorSet) emaSeries(closes, 20) else null
         val ema50 = if ("EMA50" in indicatorSet) emaSeries(closes, 50) else null
