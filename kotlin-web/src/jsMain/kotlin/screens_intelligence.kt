@@ -634,6 +634,7 @@ fun dailyMarketReportScreen(): HTMLElement {
     val download = actionButton("Download PNG", "primary", "download") {}
     download.asDynamic().disabled = true
     actions.appendChild(download)
+    var reportFallbackMessage: String? = null
     fun renderReportImage(data: DailyReportData, includeLogo: Boolean) {
         val png = drawDailyReport(data, if (includeLogo) reportLogo else null)
         state.innerHTML = ""
@@ -651,17 +652,18 @@ fun dailyMarketReportScreen(): HTMLElement {
             }
             state.appendChild(intelligenceNote("PNG ready · " + data.date + " · " + data.moodLabel, "neutral"))
         }
+        if (!reportFallbackMessage.isNullOrBlank()) {
+            state.appendChild(intelligenceNote(reportFallbackMessage!!, "neutral"))
+        }
     }
 
     fun renderReportData(data: DailyReportData, fallbackMessage: String? = null) {
+        reportFallbackMessage = fallbackMessage
         if (reportLogo.complete == true && reportLogo.naturalWidth > 0) {
             renderReportImage(data, true)
         } else {
             reportLogo.onload = { renderReportImage(data, true); null }
             reportLogo.onerror = { renderReportImage(data, false); null }
-        }
-        if (!fallbackMessage.isNullOrBlank()) {
-            state.appendChild(intelligenceNote(fallbackMessage, "neutral"))
         }
     }
 
