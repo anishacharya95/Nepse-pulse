@@ -87,7 +87,7 @@ fun advancedChartScreen(): HTMLElement {
     chartCard.appendChild(chartHead); chartCard.appendChild(chartHost); chartCard.appendChild(statusLine)
     val modeHost = el("div", "chart-ranges")
     val rangeHost = el("div", "chart-ranges")
-    val indicatorHost = el("div", "chart-toggles")
+    val indicatorHost = el("div", "chart-toggles")\n    val candleStyleHost = el("div", "chart-ranges")\n    var candleStyle = "STANDARD"
     val chartControls = card("toolbar-card")
     var loadStock: () -> Unit = {}
     var loadSector: () -> Unit = {}
@@ -99,6 +99,16 @@ fun advancedChartScreen(): HTMLElement {
         rangeHost.innerHTML = ""
         for (option in CHART_RANGES) rangeHost.appendChild(chipButton(option.label, option.key == rangeKey) {
             rangeKey = option.key; intervalKey = ""; paintStockRanges(); loadStock()
+        })
+    }
+    fun paintCandleStyle() {
+        candleStyleHost.innerHTML = ""
+        candleStyleHost.appendChild(el("span", "muted small", "Candle type"))
+        candleStyleHost.appendChild(chipButton("Standard", candleStyle == "STANDARD") {
+            candleStyle = "STANDARD"; stockChart.setCandleStyle(candleStyle); paintCandleStyle()
+        })
+        candleStyleHost.appendChild(chipButton("Heikin-Ashi", candleStyle == "HEIKIN_ASHI") {
+            candleStyle = "HEIKIN_ASHI"; stockChart.setCandleStyle(candleStyle); paintCandleStyle()
         })
     }
     fun paintIndicators() {
@@ -132,7 +142,7 @@ fun advancedChartScreen(): HTMLElement {
             row.appendChild(actionButton("Load", "primary", "chart") { symbol = stockInput.value.trim().uppercase().ifBlank { symbol }; loadStock() })
             row.appendChild(intervalSelect)
             row.appendChild(iconButton("refresh", "Reload candles") { loadStock() })
-            chartControls.appendChild(row); chartControls.appendChild(rangeHost); chartControls.appendChild(indicatorHost)
+            chartControls.appendChild(row); chartControls.appendChild(rangeHost); chartControls.appendChild(candleStyleHost); chartControls.appendChild(indicatorHost)
             val zoom = el("div", "chart-controls-row")
             zoom.appendChild(actionButton("Zoom in", "ghost", "plus") { stockChart.zoom(1.35) })
             zoom.appendChild(actionButton("Zoom out", "ghost", null) { stockChart.zoom(0.74) })
@@ -245,7 +255,7 @@ fun advancedChartScreen(): HTMLElement {
         }
     }
 
-    paintStockRanges(); paintIndicators(); paintMode()
+    paintStockRanges(); paintIndicators(); paintCandleStyle(); paintMode()
     body.appendChild(modeHost); body.appendChild(chartControls); body.appendChild(chartCard)
     loadSectors { rows ->
         sectors = rows
