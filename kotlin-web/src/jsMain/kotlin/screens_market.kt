@@ -2,10 +2,48 @@ import kotlinx.browser.document
 import kotlinx.browser.window
 import org.w3c.dom.HTMLInputElement
 import org.w3c.dom.HTMLElement
+import org.w3c.dom.HTMLCanvasElement
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
+
+private fun stockMiniSparkline(symbol: String, ltp: Double, tone: String): HTMLElement {
+    val host = el("div", "stock-mini-chart")
+    val canvas = document.createElement("canvas") as HTMLCanvasElement
+    canvas.width = 112
+    canvas.height = 36
+    canvas.style.width = "84px"
+    canvas.style.height = "27px"
+    canvas.setAttribute("aria-label", "$symbol recent daily price trend")
+    host.appendChild(canvas)
+    fetchBars(symbol, "D", 20) { bars, _ ->
+        if (canvas.parentElement != null && bars.isNotEmpty()) {
+            val values = bars.map { it.close }.filter { it.isFinite() && it > 0.0 }.takeLast(19) + ltp
+            if (values.size >= 2) {
+                val low = values.minOrNull() ?: 0.0
+                val high = values.maxOrNull() ?: 0.0
+                val span = (high - low).let { if (it <= 0.0) 1.0 else it }
+                val ctx = canvas.getContext("2d")
+                if (ctx != null) {
+                    ctx.clearRect(0.0, 0.0, 112.0, 36.0)
+                    ctx.beginPath()
+                    for (i in values.indices) {
+                        val x = 2.0 + i.toDouble() * 108.0 / (values.size - 1).toDouble()
+                        val y = 32.0 - ((values[i] - low) / span) * 27.0
+                        if (i == 0) ctx.moveTo(x, y) else ctx.lineTo(x, y)
+                    }
+                    ctx.strokeStyle = if (tone == "up") "#16a36a" else if (tone == "down") "#e05252" else "#8792a2"
+                    ctx.lineWidth = 2.0
+                    ctx.lineJoin = "round"
+                    ctx.lineCap = "round"
+                    ctx.stroke()
+                }
+            }
+        }
+    }
+    return host
+}
 
 // ---------------------------------------------------------------- shared helpers
 
@@ -721,6 +759,7 @@ fun dashboardScreen(): HTMLElement {
     rebuild = { force -> rebuildScreen(force) }
     rebuild(false)
     root.setAttribute("data-refresh", "market")
+    installPullToRefresh(root) { rebuild(true) }
     registerRefresh { rebuild(true) }
     return root
 }
@@ -743,8 +782,11 @@ fun marketOverviewScreen(): HTMLElement {
     var viewMode = "table"
     var paintList: () -> Unit = { }
 
+    var forceRefresh = false
     fun paint() {
-        withMarket(body) {
+        val force = forceRefresh
+        forceRefresh = false
+        withMarket(body, force) {
             val wrap = el("div", "market-screen")
             val toolbar = card("toolbar-card")
             val toolbarRow = el("div", "toolbar")
@@ -824,6 +866,7 @@ fun marketOverviewScreen(): HTMLElement {
                         val symbolCell = el("div", "symbol-cell tone-" + movementTone)
                         symbolCell.appendChild(el("strong", "", quote.symbol))
                         symbolCell.appendChild(el("small", "", quote.name))
+                        symbolCell.appendChild(stockMiniSparkline(quote.symbol, quote.ltp, movementTone))
                         table.row(listOf(symbolCell, el("div", "mono tone-" + movementTone, price(quote.ltp)), el("div", "mono tone-" + movementTone, changePoints(quote.change)), el("div", "mono tone-" + movementTone, percent(quote.changePercent)), el("div", "mono", integer(quote.volume)), el("div", "mono", rupees(quote.turnover)))) { openSymbol(quote.symbol) }
                     }
                     tableHost.appendChild(table.root.parentElement as HTMLElement)
@@ -841,7 +884,14 @@ fun marketOverviewScreen(): HTMLElement {
         }
     }
     paint()
-    registerRefresh { }
+    installPullToRefresh(root) {
+        forceRefresh = true
+        paint()
+    }
+    registerRefresh {
+        forceRefresh = true
+        paint()
+    }
     return root
 }
 
