@@ -156,10 +156,10 @@ fun advancedChartScreen(): HTMLElement {
             zoom.appendChild(actionButton("Replay this symbol", "ghost", "clock") { replaySymbolSeed = symbol; go("replay") })
             chartControls.appendChild(zoom)
         } else {
-            val options = (listOf("NEPSE Index" to "NEPSE Index") + sectors.mapNotNull { row ->
+            val options = (listOf("NEPSE Index" to "NEPSE Index", "Sensitive Index" to "Sensitive Index") + sectors.mapNotNull { row ->
                 val name = text(pick(row, "sector", "name")) ?: return@mapNotNull null
                 name to name
-            }).distinct().sortedBy { if (it.first == "NEPSE Index") "" else it.second }
+            }).distinct().sortedBy { if (it.first == "NEPSE Index") "" else if (it.first == "Sensitive Index") " " else it.second }
             val row = el("div", "toolbar")
             if (options.isNotEmpty()) row.appendChild(selectField(options, selectedSector) { value ->
                 selectedSector = value; comparedSectors.clear(); loadSector()
@@ -218,8 +218,13 @@ fun advancedChartScreen(): HTMLElement {
         stockChart.destroy()
         chartHost.innerHTML = ""
         fun loadOne(name: String, done: (List<SectorChartPoint>) -> Unit) {
-            if (name == "NEPSE Index") {
-                Http.get("/api/history?index=58", ttlMs = 300_000.0, timeoutMs = 35_000, onData = { payload ->
+            val coreIndexId = when (name) {
+                "NEPSE Index" -> 58
+                "Sensitive Index" -> 57
+                else -> null
+            }
+            if (coreIndexId != null) {
+                Http.get("/api/history?index=" + coreIndexId, ttlMs = 300_000.0, timeoutMs = 35_000, onData = { payload ->
                     done(sectorRangePoints(sectorPoints(payload), sectorRange))
                 }, onError = { done(emptyList()) })
                 return
