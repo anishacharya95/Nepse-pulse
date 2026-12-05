@@ -25,7 +25,7 @@ private fun stockMiniSparkline(symbol: String, ltp: Double?, tone: String): HTML
                 val low = values.minOrNull() ?: 0.0
                 val high = values.maxOrNull() ?: 0.0
                 val span = (high - low).let { if (it <= 0.0) 1.0 else it }
-                val ctx = canvas.getContext("2d")
+                val ctx = canvas.getContext("2d").asDynamic()
                 if (ctx != null) {
                     ctx.clearRect(0.0, 0.0, 112.0, 36.0)
                     ctx.beginPath()
