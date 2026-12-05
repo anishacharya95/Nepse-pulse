@@ -176,11 +176,38 @@ private fun parseReports(payload: dynamic): List<FinancialReport> {
             reportFromNepse(raw)?.let { collected.add(it) }
         }
     }
-    // One row per period; keep the most recently submitted duplicate.
+    // Providers can publish the same financial period more than once:
+    // e.g. "Annual Report" and "Quarterly Report / Fourth Quarter", or
+    // duplicate records with slightly different fiscal-year formatting.
+    // Collapse these to one period and retain the most complete/latest row.
+    fun normalizedFiscalYear(value: String): String {
+        val digits = value.filter { it.isDigit() }
+        if (digits.length == 6) return digits.take(4) + digits.takeLast(2)
+        return digits
+    }
+    fun completeness(report: FinancialReport): Int {
+        return listOf(
+            report.eps, report.pe, report.paidUpCapital,
+            report.netProfit, report.bookValue
+        ).count { it != null }
+    }
     val deduped = LinkedHashMap<String, FinancialReport>()
     for (report in collected.sortedWith(Comparator { a, b -> reportComparator(a, b) })) {
-        val key = report.kind.lowercase() + "|" + report.quarter.lowercase() + "|" + report.fiscalYear
-        if (!deduped.containsKey(key)) deduped[key] = report
+        val year = normalizedFiscalYear(report.fiscalYear)
+        val period = when {
+            report.quarterOrder > 0 -> "Q" + report.quarterOrder
+            report.kind.contains("annual", ignoreCase = true) -> "Q4"
+            else -> report.kind.lowercase().filter { it.isLetterOrDigit() }
+        }
+        val key = year + "|" + period
+        val existing = deduped[key]
+        if (existing == null ||
+            completeness(report) > completeness(existing) ||
+            (completeness(report) == completeness(existing) &&
+                report.submitted > existing.submitted)
+        ) {
+            deduped[key] = report
+        }
     }
     return deduped.values.sortedWith(Comparator { a, b -> reportComparator(a, b) })
 }
