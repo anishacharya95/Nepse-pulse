@@ -628,6 +628,7 @@ fun dashboardScreen(): HTMLElement {
             val turnoverCard = card("turnover-card")
             turnoverCard.appendChild(cardHead("Turnover leaders", "Liquidity concentration by traded value", actionButton("All stocks", "ghost", null) { go("market") }))
             val turnTable = dataTable(listOf("SYMBOL", "TURNOVER", "LTP", "CHANGE"), setOf(1, 2, 3))
+            turnTable.root.classList.add("turnover-leaders-table")
             // The dedicated turnover ranking can omit previous-close fields.
             // Join its rank/turnover with the full live-market quote so price
             // direction and percentage always come from the same real quote.
