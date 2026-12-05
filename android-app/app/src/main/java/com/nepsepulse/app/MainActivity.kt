@@ -54,6 +54,7 @@ class MainActivity : Activity() {
 
     // ---- app-open state ----
     private var appOpenAd: AppOpenAd? = null
+    private var appOpenLoadedAt = 0L
     private var appOpenLoading = false
     private var appOpenShowing = false
     private var lastAppOpenShownAt = 0L
@@ -391,9 +392,15 @@ class MainActivity : Activity() {
                 override fun onAdLoaded(ad: AppOpenAd) {
                     appOpenLoading = false
                     appOpenAd = ad
+                    appOpenLoadedAt = System.currentTimeMillis()
                     ad.fullScreenContentCallback = object : com.google.android.gms.ads.FullScreenContentCallback() {
+                        override fun onAdShowedFullScreenContent() {
+                            Log.i(TAG, "App-open ad displayed.")
+                        }
+
                         override fun onAdDismissedFullScreenContent() {
                             appOpenAd = null
+                            appOpenLoadedAt = 0L
                             appOpenShowing = false
                             lastAppOpenShownAt = System.currentTimeMillis()
                             loadAppOpen()
@@ -402,6 +409,7 @@ class MainActivity : Activity() {
                         override fun onAdFailedToShowFullScreenContent(error: com.google.android.gms.ads.AdError) {
                             Log.w(TAG, "App open failed to show: " + error.message)
                             appOpenAd = null
+                            appOpenLoadedAt = 0L
                             appOpenShowing = false
                             loadAppOpen()
                         }
@@ -427,6 +435,13 @@ class MainActivity : Activity() {
         if (backgroundedAt != 0L && (now - backgroundedAt) < APP_OPEN_MIN_BACKGROUND_MS) return
         if (lastAppOpenShownAt != 0L && (now - lastAppOpenShownAt) < APP_OPEN_FREQUENCY_CAP_MS) return
         val ad = appOpenAd ?: return
+        // Google app-open ads expire after four hours. Never display a stale ad.
+        if (appOpenLoadedAt == 0L || now - appOpenLoadedAt >= MAX_APP_OPEN_AGE_MS) {
+            appOpenAd = null
+            appOpenLoadedAt = 0L
+            loadAppOpen()
+            return
+        }
 
         appOpenShowing = true
         try {
@@ -435,6 +450,7 @@ class MainActivity : Activity() {
             Log.w(TAG, "App open show threw: " + t.message)
             appOpenShowing = false
             appOpenAd = null
+            appOpenLoadedAt = 0L
             loadAppOpen()
         }
     }
@@ -536,9 +552,11 @@ class MainActivity : Activity() {
         const val NAV_ACTIONS_BETWEEN_ADS = 3
         const val INTERSTITIAL_COOLDOWN_MS = 90_000L
 
-        // App open: only when the app was backgrounded for at least 30s, and
-        // never more often than once every 4 hours.
-        const val APP_OPEN_MIN_BACKGROUND_MS = 30_000L
-        const val APP_OPEN_FREQUENCY_CAP_MS = 4L * 60L * 60L * 1000L
+        // App-open ads are shown on real foreground returns, not on tiny
+        // activity transitions. Keep a short cooldown so repeat launches work
+        // during testing without flooding users.
+        const val APP_OPEN_MIN_BACKGROUND_MS = 10_000L
+        const val APP_OPEN_FREQUENCY_CAP_MS = 60_000L
+        const val MAX_APP_OPEN_AGE_MS = 4L * 60L * 60L * 1000L
     }
 }
