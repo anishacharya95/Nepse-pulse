@@ -130,7 +130,7 @@ private fun fairValuePanel(f: Fundamentals, targetPe: Double): HTMLElement {
         f.ltp <= 0 -> null
         else -> (peValue / f.ltp - 1.0) * 100.0
     }
-    grid.appendChild(statTile("P/E value gap", if (gap == null) "N/A" else percent(gap), "Versus current price", if (gap == null) "neutral" else if (gap >= 0) "up" else "down"))
+    grid.appendChild(statTile("P/E value gap", if (gap == null) "N/A" else percent(gap), "Versus current price", if (gap == null) "unknown" else if (gap >= 0) "up" else "down"))
     grid.appendChild(statTile("Reported P/E", if (f.pe == null) "N/A" else fixed(f.pe, 2) + "×", "Latest available report"))
     panel.appendChild(grid)
 
@@ -481,7 +481,7 @@ fun dailyMarketReportScreen(): HTMLElement {
         }
     }, onError = { message ->
         state.innerHTML = ""
-        state.appendChild(noteLine("Market report unavailable: " + message, "down"))
+        state.appendChild(intelligenceNote("Market report unavailable: " + message, "down"))
     })
     return root
 }
