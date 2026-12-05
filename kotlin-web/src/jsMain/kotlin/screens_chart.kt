@@ -3,23 +3,16 @@ import org.w3c.dom.HTMLInputElement
 import org.w3c.dom.HTMLElement
 
 data class ChartRange(val key: String, val label: String, val resolution: String, val countback: Int)
-
 val CHART_RANGES = listOf(
-    ChartRange("1D", "1D", "5", 400),
-    ChartRange("5D", "5D", "15", 600),
-    ChartRange("1M", "1M", "D", 30),
-    ChartRange("3M", "3M", "D", 90),
-    ChartRange("6M", "6M", "D", 180),
-    ChartRange("YTD", "YTD", "D", 320),
-    ChartRange("1Y", "1Y", "D", 365),
-    ChartRange("5Y", "5Y", "W", 300),
+    ChartRange("1D", "1D", "5", 400), ChartRange("5D", "5D", "15", 600),
+    ChartRange("1M", "1M", "D", 30), ChartRange("3M", "3M", "D", 90),
+    ChartRange("6M", "6M", "D", 180), ChartRange("YTD", "YTD", "D", 320),
+    ChartRange("1Y", "1Y", "D", 365), ChartRange("5Y", "5Y", "W", 300),
     ChartRange("MAX", "MAX", "M", 360)
 )
-
 val CHART_INDICATORS = listOf("EMA20", "EMA50", "SMA200", "BB", "VWAP", "SR", "RSI", "MACD")
-
+var sectorChartSeed: String = ""
 private val dateFromMs: dynamic = js("(function(t){return new Date(t)})")
-
 fun barIsoDate(ms: Double): String {
     val date = dateFromMs(ms)
     val year = date.getFullYear().toString().toInt()
@@ -27,10 +20,7 @@ fun barIsoDate(ms: Double): String {
     val day = date.getDate().toString().toInt()
     return year.toString() + "-" + month.toString().padStart(2, '0') + "-" + day.toString().padStart(2, '0')
 }
-
-fun startOfYearMs(): Double =
-    js("(function(){var d=new Date();return new Date(d.getFullYear(),0,1).getTime()})()") as Double
-
+fun startOfYearMs(): Double = js("(function(){var d=new Date();return new Date(d.getFullYear(),0,1).getTime()})()") as Double
 fun todayIso(): String {
     val d = js("new Date()")
     val year = d.getFullYear().toString().toInt()
@@ -38,199 +28,228 @@ fun todayIso(): String {
     val day = d.getDate().toString().toInt()
     return year.toString() + "-" + month.toString().padStart(2, '0') + "-" + day.toString().padStart(2, '0')
 }
-
-/**
- * Loads OHLCV candles for a symbol. The history service returns {s:"no_data"}
- * for intervals it does not publish; that case is reported instead of drawing
- * a fabricated series.
- */
-fun fetchBars(
-    symbol: String,
-    resolution: String,
-    countback: Int,
-    done: (List<Bar>, String?) -> Unit
-) {
+fun fetchBars(symbol: String, resolution: String, countback: Int, done: (List<Bar>, String?) -> Unit) {
     val clean = symbol.trim().uppercase()
-    if (clean.isEmpty()) {
-        done(emptyList(), "Enter a NEPSE symbol first.")
-        return
-    }
+    if (clean.isEmpty()) { done(emptyList(), "Enter a NEPSE symbol first."); return }
     val isIndex = clean.startsWith("INDEX:")
-    val path = if (isIndex) {
-        "/api/history?index=" + encode(clean.removePrefix("INDEX:"))
-    } else {
-        "/api/tv/history?symbol=" + encode(clean) + "&resolution=" + encode(resolution) + "&countback=" + countback
-    }
+    val path = if (isIndex) "/api/history?index=" + encode(clean.removePrefix("INDEX:"))
+        else "/api/tv/history?symbol=" + encode(clean) + "&resolution=" + encode(resolution) + "&countback=" + countback
     Http.get(path, ttlMs = 60_000.0, timeoutMs = 45_000, onData = { payload ->
         val bars = parseBars(payload)
         val status = text(pick(payload, "s"))
-        if (bars.isEmpty()) {
-            val message = if (status == "no_data") {
-                "The history service returns no candles for $clean at interval $resolution. Intraday intervals (1m–1h) are frequently unavailable; no data has been invented."
-            } else {
-                "No price history was returned for $clean."
-            }
-            done(emptyList(), message)
-        } else {
-            done(bars, null)
-        }
-    }, onError = { message ->
-        done(emptyList(), message)
-    })
+        if (bars.isEmpty()) done(emptyList(), if (status == "no_data")
+            "The history service returns no candles for $clean at interval $resolution. Intraday intervals (1m–1h) are frequently unavailable; no data has been invented."
+            else "No price history was returned for $clean.")
+        else done(bars, null)
+    }, onError = { done(emptyList(), it) })
 }
+private data class SectorChartPoint(val time: Double, val value: Double, val dateKey: String)
+private fun sectorPoints(payload: dynamic): List<SectorChartPoint> {
+    val out = ArrayList<SectorChartPoint>()
+    for (row in rowsOf(payload?.data)) {
+        val stamp = text(pick(row, "time", "date", "timestamp")) ?: continue
+        val time = js("Date.parse")(stamp) as Double
+        val value = num(pick(row, "value", "indexValue", "close")) ?: continue
+        if (time.isFinite() && value > 0.0) out.add(SectorChartPoint(time, value, stamp.take(10)))
+    }
+    return out.distinctBy { it.dateKey }.sortedBy { it.time }
+}
+private fun sectorRangePoints(points: List<SectorChartPoint>, range: String): List<SectorChartPoint> {
+    if (points.isEmpty() || range == "ALL") return points
+    val days = when (range) { "1W" -> 7; "1M" -> 31; "3M" -> 93; "6M" -> 186; else -> 366 }
+    val filtered = points.filter { it.time >= nowMs() - days * 86_400_000.0 }
+    return if (filtered.size >= 2) filtered else points.takeLast(minOf(points.size, 2))
+}
+fun openSectorChart(name: String) { sectorChartSeed = name; currentSymbol = ""; go("charts") }
 
 fun advancedChartScreen(): HTMLElement {
     val root = el("div", "screen")
     val body = el("div", "screen-body")
-    root.appendChild(pageHead(
-        "VISUAL ANALYSIS",
-        "Advanced charts",
-        "Interactive candlesticks with EMA, SMA, Bollinger bands, VWAP, support and resistance, RSI and MACD — computed from the NEPSE history service.",
-        listOf(actionButton("Chart replay", "secondary", "clock") { go("replay") })
-    ))
+    root.appendChild(pageHead("VISUAL ANALYSIS", "Advanced charts",
+        "Explore verified stock candles or historical NEPSE sector-index performance.",
+        listOf(actionButton("Chart replay", "secondary", "clock") { go("replay") })))
     root.appendChild(body)
-
+    var mode = if (sectorChartSeed.isNotBlank()) "sectors" else "stocks"
     var symbol = currentSymbol.ifBlank { "NABIL" }
-    var rangeKey = "1Y"
-    var intervalKey = ""
+    var rangeKey = "1Y"; var intervalKey = ""; var sectorRange = "1Y"
+    var sectors: List<dynamic> = emptyList()
+    var selectedSector = sectorChartSeed
+    val comparedSectors = linkedSetOf<String>()
     val indicatorSet = linkedSetOf("EMA20", "EMA50", "SR")
-
     val statusLine = el("p", "muted small", "Loading price history…")
     val chartHost = el("div", "kchart-host")
-    val chart = NpKChart(chartHost, 420, intraday = false)
+    var stockChart = NpKChart(chartHost, 420, intraday = false)
     val chartCard = card("chart-card")
     val chartHead = el("div", "chart-head")
     val chartTitle = el("div", "chart-title", "NABIL")
     val chartMeta = el("div", "chart-meta", "1Y · D")
     chartHead.add(chartTitle, chartMeta)
-    chartCard.appendChild(chartHead)
-    chartCard.appendChild(chartHost)
-    chartCard.appendChild(statusLine)
-
+    chartCard.appendChild(chartHead); chartCard.appendChild(chartHost); chartCard.appendChild(statusLine)
+    val modeHost = el("div", "chart-ranges")
     val rangeHost = el("div", "chart-ranges")
     val indicatorHost = el("div", "chart-toggles")
-
-    var load: () -> Unit = {}
-
-    fun activeResolution(): String {
-        if (intervalKey.isNotBlank()) return intervalKey
-        return CHART_RANGES.firstOrNull { it.key == rangeKey }?.resolution ?: "D"
-    }
-
-    fun activeCountback(): Int {
-        if (intervalKey.isNotBlank()) {
-            return when (intervalKey) {
-                "1m", "5m", "15m", "30m", "1h" -> 600
-                "D" -> 400
-                "W" -> 320
-                else -> 300
-            }
-        }
-        return CHART_RANGES.firstOrNull { it.key == rangeKey }?.countback ?: 365
-    }
-
-    fun paintRanges() {
+    val chartControls = card("toolbar-card")
+    var loadStock: () -> Unit = {}
+    var loadSector: () -> Unit = {}
+    fun activeResolution(): String = if (intervalKey.isNotBlank()) intervalKey else CHART_RANGES.firstOrNull { it.key == rangeKey }?.resolution ?: "D"
+    fun activeCountback(): Int = if (intervalKey.isNotBlank()) when (intervalKey) {
+        "1m", "5m", "15m", "30m", "1h" -> 600; "D" -> 400; "W" -> 320; else -> 300
+    } else CHART_RANGES.firstOrNull { it.key == rangeKey }?.countback ?: 365
+    fun paintStockRanges() {
         rangeHost.innerHTML = ""
-        for (option in CHART_RANGES) {
-            rangeHost.appendChild(chipButton(option.label, option.key == rangeKey) {
-                rangeKey = option.key
-                intervalKey = ""
-                paintRanges()
-                load()
-            })
-        }
+        for (option in CHART_RANGES) rangeHost.appendChild(chipButton(option.label, option.key == rangeKey) {
+            rangeKey = option.key; intervalKey = ""; paintStockRanges(); loadStock()
+        })
     }
-
     fun paintIndicators() {
         indicatorHost.innerHTML = ""
-        for (name in CHART_INDICATORS) {
-            indicatorHost.appendChild(chipButton(name, name in indicatorSet) {
-                if (name in indicatorSet) indicatorSet.remove(name) else indicatorSet.add(name)
-                chart.setIndicators(indicatorSet)
-                paintIndicators()
+        for (name in CHART_INDICATORS) indicatorHost.appendChild(chipButton(name, name in indicatorSet) {
+            if (name in indicatorSet) indicatorSet.remove(name) else indicatorSet.add(name)
+            stockChart.setIndicators(indicatorSet); paintIndicators()
+        })
+    }
+    val stockInput = field("NEPSE symbol, e.g. NABIL", "search", symbol)
+    stockInput.addEventListener("keydown", { event -> if (eventKey(event) == "Enter") {
+        symbol = stockInput.value.trim().uppercase(); loadStock()
+    } })
+    val intervalSelect = selectField(listOf("" to "Auto (per range)") + listOf(
+        "1m" to "1 minute", "5m" to "5 minutes", "15m" to "15 minutes",
+        "30m" to "30 minutes", "1h" to "1 hour", "D" to "Daily", "W" to "Weekly", "M" to "Monthly"
+    ), intervalKey, { value -> intervalKey = value; loadStock() })
+
+    fun paintMode() {
+        modeHost.innerHTML = ""
+        modeHost.appendChild(chipButton("Stock charts", mode == "stocks") {
+            mode = "stocks"; sectorChartSeed = ""; paintMode(); loadStock()
+        })
+        modeHost.appendChild(chipButton("Sector charts", mode == "sectors") {
+            mode = "sectors"; paintMode(); loadSector()
+        })
+        chartControls.innerHTML = ""
+        if (mode == "stocks") {
+            val row = el("div", "toolbar")
+            row.appendChild(stockInput)
+            row.appendChild(actionButton("Load", "primary", "chart") { symbol = stockInput.value.trim().uppercase().ifBlank { symbol }; loadStock() })
+            row.appendChild(intervalSelect)
+            row.appendChild(iconButton("refresh", "Reload candles") { loadStock() })
+            chartControls.appendChild(row); chartControls.appendChild(rangeHost); chartControls.appendChild(indicatorHost)
+            val zoom = el("div", "chart-controls-row")
+            zoom.appendChild(actionButton("Zoom in", "ghost", "plus") { stockChart.zoom(1.35) })
+            zoom.appendChild(actionButton("Zoom out", "ghost", null) { stockChart.zoom(0.74) })
+            zoom.appendChild(actionButton("Reset view", "ghost", "refresh") { stockChart.resetView() })
+            zoom.appendChild(actionButton("Replay this symbol", "ghost", "clock") { replaySymbolSeed = symbol; go("replay") })
+            chartControls.appendChild(zoom)
+        } else {
+            val options = sectors.mapNotNull { row ->
+                val name = text(pick(row, "sector", "name")) ?: return@mapNotNull null
+                name to name
+            }.distinct().sortedBy { it.second }
+            val row = el("div", "toolbar")
+            if (options.isNotEmpty()) row.appendChild(selectField(options, selectedSector) { value ->
+                selectedSector = value; comparedSectors.clear(); loadSector()
             })
+            row.appendChild(actionButton("Refresh", "secondary", "refresh") { loadSector() })
+            chartControls.appendChild(row)
+            val periods = el("div", "chart-ranges")
+            for ((key, label) in listOf("1W" to "1W", "1M" to "1M", "3M" to "3M", "6M" to "6M", "1Y" to "1Y", "ALL" to "All")) {
+                periods.appendChild(chipButton(label, sectorRange == key) { sectorRange = key; loadSector() })
+            }
+            chartControls.appendChild(periods)
+            chartControls.appendChild(el("p", "muted small", "Compare sectors · select two or more to compare relative performance rebased to 100"))
+            val compare = el("div", "chart-toggles")
+            for (item in sectors) {
+                val name = text(pick(item, "sector", "name")) ?: continue
+                compare.appendChild(chipButton(name, name in comparedSectors) {
+                    if (name in comparedSectors) comparedSectors.remove(name) else comparedSectors.add(name)
+                    paintMode(); loadSector()
+                })
+            }
+            chartControls.appendChild(compare)
+            chartControls.appendChild(el("p", "muted small", "Sector history currently comes from daily NEPSE index graph points. Intraday sector candles are not available from this feed, so no intraday series is fabricated."))
         }
     }
 
-    val symbolInput = field("NEPSE symbol, e.g. NABIL", "search", symbol)
-    symbolInput.addEventListener("keydown", { event ->
-        if (eventKey(event) == "Enter") {
-            symbol = symbolInput.value.trim().uppercase()
-            load()
-        }
-    })
-    val intervalSelect = selectField(
-        listOf("" to "Auto (per range)") + listOf(
-            "1m" to "1 minute", "5m" to "5 minutes", "15m" to "15 minutes",
-            "30m" to "30 minutes", "1h" to "1 hour", "D" to "Daily",
-            "W" to "Weekly", "M" to "Monthly"
-        ),
-        intervalKey,
-        { value ->
-            intervalKey = value
-            load()
-        }
-    )
-
-    val searchRow = el("div", "toolbar")
-    searchRow.appendChild(symbolInput)
-    searchRow.appendChild(actionButton("Load", "primary", "chart") {
-        symbol = symbolInput.value.trim().uppercase().ifBlank { symbol }
-        load()
-    })
-    searchRow.appendChild(intervalSelect)
-    searchRow.appendChild(iconButton("refresh", "Reload candles") { load() })
-
-    val zoomRow = el("div", "chart-controls-row")
-    zoomRow.appendChild(actionButton("Zoom in", "ghost", "plus") { chart.zoom(1.35) })
-    zoomRow.appendChild(actionButton("Zoom out", "ghost", null) { chart.zoom(0.74) })
-    zoomRow.appendChild(actionButton("Reset view", "ghost", "refresh") { chart.resetView() })
-    zoomRow.appendChild(actionButton("Replay this symbol", "ghost", "clock") {
-        replaySymbolSeed = symbol
-        go("replay")
-    })
-
-    val toolbar = card("toolbar-card")
-    toolbar.appendChild(searchRow)
-    toolbar.appendChild(rangeHost)
-    toolbar.appendChild(indicatorHost)
-    toolbar.appendChild(zoomRow)
-    body.appendChild(toolbar)
-    body.appendChild(chartCard)
-
-    load = {
-        val clean = symbol.trim().uppercase().ifBlank { "NABIL" }
-        symbol = clean
-        chart.symbol = clean
-        chart.rangeLabel = rangeKey
-        chart.intervalLabel = activeResolution()
-        chart.setIndicators(indicatorSet)
-        chartTitle.textContent = clean
-        chartMeta.textContent = rangeKey + " · " + activeResolution()
+    loadStock = {
+        val clean = symbol.trim().uppercase().ifBlank { "NABIL" }; symbol = clean
+        stockChart.destroy()
+        chartHost.innerHTML = ""
+        stockChart = NpKChart(chartHost, 420, intraday = false)
+        stockChart.symbol = clean; stockChart.rangeLabel = rangeKey; stockChart.intervalLabel = activeResolution()
+        stockChart.setIndicators(indicatorSet)
+        chartTitle.textContent = clean; chartMeta.textContent = rangeKey + " · " + activeResolution()
         statusLine.textContent = "Loading " + clean + " candles…"
         fetchBars(clean, activeResolution(), activeCountback()) { bars, error ->
-            if (bars.isEmpty()) {
-                chart.setData(emptyList())
-                statusLine.textContent = error ?: "No candles returned."
-                return@fetchBars
-            }
-            val filtered = if (rangeKey == "YTD" && intervalKey.isBlank()) {
-                bars.filter { it.time >= startOfYearMs() }
-            } else {
-                bars
-            }
+            if (mode != "stocks") return@fetchBars
+            if (bars.isEmpty()) { stockChart.setData(emptyList()); statusLine.textContent = error ?: "No candles returned."; return@fetchBars }
+            val filtered = if (rangeKey == "YTD" && intervalKey.isBlank()) bars.filter { it.time >= startOfYearMs() } else bars
             val data = if (filtered.size >= 5) filtered else bars
-            chart.setData(data)
-            val first = data.first()
-            val last = data.last()
+            stockChart.setData(data)
+            val first = data.first(); val last = data.last()
             val change = if (first.close != 0.0) (last.close - first.close) / first.close * 100.0 else null
-            statusLine.textContent = integer(data.size.toDouble()) + " candles · " + barIsoDate(first.time) +
-                " → " + barIsoDate(last.time) + " · " + percent(change) + " over the window"
+            statusLine.textContent = integer(data.size.toDouble()) + " candles · " + barIsoDate(first.time) + " → " + barIsoDate(last.time) + " · " + percent(change) + " over the window"
         }
     }
 
-    paintRanges()
-    paintIndicators()
-    load()
+    loadSector = {
+        val names = if (comparedSectors.size >= 2) comparedSectors.toList() else listOf(selectedSector)
+        if (names.firstOrNull().isNullOrBlank()) {
+            statusLine.textContent = "Choose a sector to load its index history."; return@loadSector
+        }
+        chartTitle.textContent = if (names.size > 1) "Sector comparison" else selectedSector
+        chartMeta.textContent = sectorRange + " · Daily index history"
+        statusLine.textContent = "Loading verified sector history…"
+        chartHost.innerHTML = ""
+        fun loadOne(name: String, done: (List<SectorChartPoint>) -> Unit) {
+            val row = sectors.firstOrNull { text(pick(it, "sector", "name")) == name }
+            val id = num(pick(row, "indexId"))?.toInt()
+            if (id == null) { done(emptyList()); return }
+            Http.get("/api/sector-history?index_id=" + id, ttlMs = 300_000.0, timeoutMs = 35_000, onData = { payload ->
+                done(sectorRangePoints(sectorPoints(payload), sectorRange))
+            }, onError = { done(emptyList()) })
+        }
+        if (names.size == 1) {
+            loadOne(names.first()) { points ->
+                if (mode != "sectors") return@loadOne
+                if (points.size < 2) statusLine.textContent = "No verified daily history is available for this sector and period."
+                else {
+                    chartHost.appendChild(sectorHistoryLineChart(points.map { it.time to it.value }, names.first()))
+                    val first = points.first(); val last = points.last()
+                    statusLine.textContent = points.size.toString() + " daily points · " + first.dateKey + " → " + last.dateKey +
+                        " · " + percent((last.value - first.value) / first.value * 100.0) + " over the selected period"
+                }
+            }
+        } else {
+            val result = LinkedHashMap<String, List<SectorChartPoint>>()
+            var remaining = names.size
+            for (name in names) loadOne(name) { points ->
+                result[name] = points; remaining -= 1
+                if (remaining == 0 && mode == "sectors") {
+                    val common = result.values.map { it.map { p -> p.dateKey }.toSet() }.reduce { a, b -> a intersect b }.toList().sorted()
+                    if (common.size < 2) statusLine.textContent = "The selected sectors have insufficient overlapping verified history."
+                    else {
+                        val series = names.mapNotNull { name ->
+                            val byDate = result[name]?.associateBy { it.dateKey } ?: return@mapNotNull null
+                            val values = common.mapNotNull { byDate[it]?.value }
+                            if (values.size == common.size) name to normalizedSeries(values) else null
+                        }
+                        if (series.size < 2) statusLine.textContent = "Not enough overlapping sector history to compare."
+                        else {
+                            chartHost.appendChild(multiLineChart(series, 340, 100.0))
+                            statusLine.textContent = common.size.toString() + " matching daily observations · each sector rebased to 100"
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    paintStockRanges(); paintIndicators(); paintMode()
+    body.appendChild(modeHost); body.appendChild(chartControls); body.appendChild(chartCard)
+    loadSectors { rows ->
+        sectors = rows
+        if (selectedSector.isBlank()) selectedSector = text(rows.firstOrNull()?.let { pick(it, "sector", "name") }) ?: ""
+        if (mode == "sectors") { paintMode(); loadSector() }
+    }
+    if (mode == "stocks") loadStock() else loadSector()
     return root
 }
