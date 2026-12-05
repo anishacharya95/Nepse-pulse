@@ -1168,15 +1168,16 @@ h3 { font-size: 14px; margin: 0; }
   *, *::before, *::after { animation-duration: 0.001ms !important; transition-duration: 0.001ms !important; }
 }
 
-/* Native Android: keep the AdMob adaptive banner clear of navigation and content. */
-body.native-app { --ad-space: 58px; }
-body.native-app .bottom-nav { bottom: var(--ad-space); }
-body.native-app .toast-host { bottom: calc(var(--ad-space) + 78px); }
+/* Native Android: MainActivity lays the WebView above a separate native
+   AdMob banner container. The WebView viewport already ends above the ad,
+   so adding another banner-height offset here creates a large empty gap. */
+body.native-app .bottom-nav { bottom: 0; }
+body.native-app .toast-host { bottom: 82px; }
 @media (max-width: 900px) {
-  body.native-app .view { padding-bottom: calc(96px + var(--ad-space)); }
+  body.native-app .view { padding-bottom: 96px; }
 }
 @media (min-width: 901px) {
-  body.native-app .view { padding-bottom: calc(40px + var(--ad-space)); }
+  body.native-app .view { padding-bottom: 40px; }
 }
 
 /* Login-first experience shared by the Kotlin web app and Android WebView. */
