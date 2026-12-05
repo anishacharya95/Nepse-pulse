@@ -508,7 +508,7 @@ fun dashboardScreen(): HTMLElement {
             hero.appendChild(indexCard)
 
             val side = card("breadth-card")
-            side.appendChild(cardHead("Market breadth", "Advancing versus declining securities"))
+            side.appendChild(cardHead("Market breadth", "Verified full-market advancing, unchanged and declining counts"))
             val breadthStats = el("div", "breadth-stats")
             val upTile = el("div", "breadth-stat up")
             upTile.appendChild(el("span", "breadth-num", breadth.first?.toString() ?: "—"))
@@ -522,6 +522,9 @@ fun dashboardScreen(): HTMLElement {
             breadthStats.add(upTile, flatTile, downTile)
             side.appendChild(breadthStats)
             side.appendChild(breadthBar(breadth.first ?: 0, breadth.second ?: 0, breadth.third ?: 0))
+            if (breadth.first == null || breadth.second == null || breadth.third == null) {
+                side.appendChild(el("p", "muted small", "Full-market breadth is unavailable because the current quote feed does not confirm complete listed-stock coverage. Partial counts are not shown as market totals."))
+            }
             val ratio = if ((breadth.second ?: 0) > 0) (breadth.first ?: 0).toDouble() / (breadth.second ?: 1) else null
             val insights = el("div", "breadth-insights")
             insights.appendChild(pair("Advance / decline ratio", if (ratio == null) "—" else fixed(ratio, 2)))
