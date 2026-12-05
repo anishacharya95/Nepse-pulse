@@ -418,7 +418,7 @@ fun render() {
         "fundamental" -> fundamentalScannerScreen()
         "ipo-result" -> ipoResultCheckerScreen()
         "xray" -> stockXrayScreen(currentSymbol)
-        "screener" -> screenerScreen()
+        "screener" -> advancedStockScreenerScreen()
         "quant" -> quantScreen()
         "floorsheet" -> floorsheetV10Screen()
         "brokers" -> brokerAnalyticsScreen()
