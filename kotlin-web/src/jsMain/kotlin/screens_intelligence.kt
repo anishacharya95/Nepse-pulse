@@ -380,11 +380,18 @@ private fun reportData(payload: dynamic, indexBars: List<Bar> = emptyList()): Da
     }
     val movers = pick(payload, "movers")
     val updated = text(pick(payload, "updatedAt", "lastUpdated", "generatedTime")) ?: ""
+    val latestIndexBar = indexBars.lastOrNull()
+    val previousIndexBar = if (indexBars.size >= 2) indexBars[indexBars.size - 2] else null
     val indexValue = reportDeepNumber(indexNode, listOf("currentValue", "indexValue", "value", "close", "index", "lastValue", "currentIndex"))
+        ?: latestIndexBar?.close
     val pointChange = reportDeepNumber(indexNode, listOf("pointChange", "change", "difference", "changePoints"))
+        ?: if (latestIndexBar != null && previousIndexBar != null) latestIndexBar.close - previousIndexBar.close else null
     val pctChange = reportDeepNumber(indexNode, listOf("perChange", "percentageChange", "changePercent", "percentChange", "percentage"))
+        ?: if (latestIndexBar != null && previousIndexBar != null && previousIndexBar.close > 0.0)
+            (latestIndexBar.close - previousIndexBar.close) / previousIndexBar.close * 100.0 else null
     val date = text(pick(payload, "tradingDate", "businessDate", "date"))
         ?: text(pick(indexNode, "businessDate", "tradingDate", "date", "generatedTime"))
+        ?: latestIndexBar?.let { barIsoDate(it.time) }
         ?: shortDate(updated)
     val activity = pick(payload, "activity", "leaders")
     return DailyReportData(
