@@ -1,7 +1,9 @@
 name: NEPSE Pulse Native Kotlin Android Build (Market UI Fixes)
 
 on:
-  # Keep Android packaging paused. Run manually when explicitly requested.
+  push:
+    branches:
+      - kotlin-migration
   workflow_dispatch:
 
 permissions:
