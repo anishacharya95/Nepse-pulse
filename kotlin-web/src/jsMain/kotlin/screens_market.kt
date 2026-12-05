@@ -1441,8 +1441,12 @@ fun marketStructureScreen(): HTMLElement {
         breadthGrid.appendChild(pair("Declining", breadth.second?.let { integer(it.toDouble()) } ?: "—"))
         breadthGrid.appendChild(pair("Unchanged", breadth.third?.let { integer(it.toDouble()) } ?: "—"))
         val verifiedCoverage = (breadth.first ?: 0) + (breadth.second ?: 0) + (breadth.third ?: 0)
-        breadthGrid.appendChild(pair("Verified coverage", if (verifiedCoverage > 0) integer(verifiedCoverage.toDouble()) + " securities" else "Unavailable"))
+        breadthGrid.appendChild(pair(if (payload?.breadthComplete == true) "Verified full-market coverage" else "Classified securities", if (verifiedCoverage > 0) integer(verifiedCoverage.toDouble()) + " securities" else "Unavailable"))
         breadthCard.appendChild(breadthGrid)
+        if (verifiedCoverage > 0 && payload?.breadthComplete != true) {
+            val source = text(pick(payload, "breadthSource")) ?: "partial quote feed"
+            breadthCard.appendChild(el("p", "muted small", "Partial data · " + source + " · not a full-market total"))
+        }
         top.appendChild(breadthCard)
 
         val liquidityCard = card()
