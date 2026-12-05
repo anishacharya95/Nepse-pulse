@@ -102,7 +102,7 @@ fun newsScreen(): HTMLElement {
         val items = rowsOf(pick(payload, "items"))
         list.innerHTML = ""
         if (items.isEmpty()) {
-            list.appendChild(emptyState("No publisher headlines are available right now. Try refreshing later."))
+            list.appendChild(el("div", "empty-state", "No publisher headlines are available right now. Try refreshing later."))
             return
         }
         for (item in items) {
@@ -139,6 +139,6 @@ fun newsScreen(): HTMLElement {
     }
 
     loadNews(false)
-    registerRefresh { loadNews(true) }
+    registerRefresh { loadNews(false) }
     return root
 }
