@@ -640,38 +640,80 @@ fun eventsScreen(kind: String): HTMLElement {
             row.appendChild(actionButton("Reload", "ghost", "refresh") { paint(true) })
             toolbar.appendChild(row)
             val relevant = items.filter { eventMatches(it, pattern) }
-            val meta = el("p", "muted small", integer(relevant.size.toDouble()) + " matching records · checked " + checkedAt +
+            var selectedCategory = "All"
+            fun categoryOf(item: FeedItem): String {
+                val words = item.title + " " + item.detail
+                return when {
+                    Regex("dividend", RegexOption.IGNORE_CASE).containsMatchIn(words) -> "Dividends"
+                    Regex("bonus", RegexOption.IGNORE_CASE).containsMatchIn(words) -> "Bonus shares"
+                    Regex("rights?\\s+(share|issue|offering)|right share", RegexOption.IGNORE_CASE).containsMatchIn(words) -> "Rights issues"
+                    Regex("book\\s*clos(e|ure)|share register", RegexOption.IGNORE_CASE).containsMatchIn(words) -> "Book closure"
+                    Regex("\\b(agm|egm)\\b|annual general|extraordinary general", RegexOption.IGNORE_CASE).containsMatchIn(words) -> "AGM / EGM"
+                    else -> "Other events"
+                }
+            }
+            val categories = listOf("All", "Dividends", "Bonus shares", "Rights issues", "Book closure", "AGM / EGM", "Other events")
+            val categoryCounts = categories.drop(1).associateWith { label -> relevant.count { categoryOf(it) == label } }
+            val meta = el("p", "muted small", integer(relevant.size.toDouble()) + " matching disclosures · checked " + checkedAt +
                 (if (errors.isNotEmpty()) " · some sources failed" else " · all sources reached"))
             toolbar.appendChild(meta)
             wrap.appendChild(toolbar)
+
+            val summary = card("corporate-summary")
+            summary.appendChild(cardHead("Corporate action overview", "Counts from the latest provider disclosures · not estimates"))
+            val summaryGrid = el("div", "corporate-summary-grid")
+            for ((label, count) in categoryCounts) {
+                val tile = el("div", "corporate-summary-tile")
+                tile.appendChild(el("span", "muted small", label))
+                tile.appendChild(el("strong", "mono", integer(count.toDouble())))
+                summaryGrid.appendChild(tile)
+            }
+            summary.appendChild(summaryGrid)
+            wrap.appendChild(summary)
+
+            val filterBar = el("div", "corporate-filters")
             val listHost = el("div", "event-list")
+            for (category in categories) {
+                filterBar.appendChild(chipButton(
+                    if (category == "All") "All (" + relevant.size + ")" else category + " (" + (categoryCounts[category] ?: 0) + ")",
+                    selectedCategory == category
+                ) {
+                    selectedCategory = category
+                    renderList()
+                })
+            }
+            wrap.appendChild(filterBar)
+            wrap.appendChild(cardHead("Corporate action calendar", "Company disclosures ordered by the date supplied by the source"))
             wrap.appendChild(listHost)
 
             renderList = {
                 listHost.innerHTML = ""
                 val filtered = relevant.filter {
-                    query.isBlank() || it.title.contains(query, true) || it.detail.contains(query, true)
-                }
+                    (selectedCategory == "All" || categoryOf(it) == selectedCategory) &&
+                        (query.isBlank() || it.title.contains(query, true) || it.detail.contains(query, true))
+                }.sortedBy { if (it.date.isBlank()) "9999-99-99" else it.date }
                 if (filtered.isEmpty()) {
                     listHost.appendChild(emptyState(
                         if (relevant.isEmpty()) "No matching provider records" else "No records match your filter",
                         if (relevant.isEmpty()) {
                             if (errors.isEmpty()) "The connected provider returned no qualifying records for this category right now."
                             else "Provider sources failed: " + errors.first()
-                        } else "Adjust the filter to see more records."
+                        } else "Adjust the category or company filter to see more records."
                     ))
-                } else for (item in filtered.take(80)) {
-                    val cardNode = card("event-card")
+                } else for (item in filtered.take(100)) {
+                    val category = categoryOf(item)
+                    val cardNode = card("event-card corporate-event-card")
                     val head = el("div", "event-head")
                     val copy = el("div")
+                    copy.appendChild(badge(category, "neutral"))
                     copy.appendChild(el("div", "event-title", item.title))
                     if (item.detail.isNotBlank() && item.detail != item.title) {
-                        copy.appendChild(el("p", "event-detail", item.detail.take(320)))
+                        copy.appendChild(el("p", "event-detail", item.detail.take(420)))
                     }
                     head.appendChild(copy)
                     val side = el("div", "event-side")
                     side.appendChild(badge(item.source, "neutral"))
-                    side.appendChild(el("span", "event-date", shortDate(item.date)))
+                    side.appendChild(el("span", "event-date", if (item.date.isNotBlank()) shortDate(item.date) else "Date not provided"))
                     head.appendChild(side)
                     cardNode.appendChild(head)
                     listHost.appendChild(cardNode)
