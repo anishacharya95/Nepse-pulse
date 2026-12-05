@@ -1248,12 +1248,6 @@ private fun sectorRotationPanel(sectors: List<dynamic>): HTMLElement {
         host.innerHTML = ""
         for (bucket in listOf("Leading", "Improving", "Weakening", "Lagging")) {
             val items = metrics.filter { it.bucket == bucket }.sortedByDescending { it.relativeStrength }
-            val tone = when (bucket) {
-                "Leading" -> "up"
-                "Improving" -> "flat"
-                "Weakening" -> "flat"
-                else -> "down"
-            }
             val group = el("div", "sector-rotation-quadrant quadrant-" + bucket.lowercase())
             group.appendChild(el("div", "sector-rotation-title", bucket))
             group.appendChild(el("div", "sector-rotation-caption", when (bucket) {
@@ -1289,9 +1283,9 @@ private fun sectorRotationPanel(sectors: List<dynamic>): HTMLElement {
         }
         val (name, id) = targets[cursor++]
         Http.get("/api/sector-history?index_id=" + id, ttlMs = 300_000.0, timeoutMs = 35_000, onData = { payload ->
-            val values = rowsOf(payload?.data).mapNotNull { row ->
-                num(pick(row, "value", "indexValue", "close"))?.takeIf { it > 0.0 }
-            }
+            val values = rowsOf(payload?.data)
+                .sortedBy { text(pick(it, "time", "date", "timestamp")) ?: "" }
+                .mapNotNull { row -> num(pick(row, "value", "indexValue", "close"))?.takeIf { it > 0.0 } }
             if (values.isNotEmpty()) histories[name] = values
             loadNext()
         }, onError = {
