@@ -312,77 +312,102 @@ private data class DailyReportData(
     }
 }
 
+private fun reportDeepNumber(value: dynamic, keys: List<String>, depth: Int = 0): Double? {
+    if (depth > 5 || value == null || value == undefined) return null
+    val direct = num(pick(value, *keys.toTypedArray()))
+    if (direct != null) return direct
+    val label = (text(pick(value, "key", "name", "label", "title", "metric")) ?: "")
+        .lowercase().replace(Regex("[^a-z0-9]"), "")
+    if (label in keys.map { it.lowercase().replace(Regex("[^a-z0-9]"), "") }) {
+        val labelled = num(pick(value, "value", "count", "total", "amount", "metricValue"))
+        if (labelled != null) return labelled
+    }
+    for (row in rowsOf(value)) {
+        val found = reportDeepNumber(row, keys, depth + 1)
+        if (found != null) return found
+    }
+    for (key in listOf("data", "content", "summary", "result", "items", "records", "statistics")) {
+        val child = pick(value, key)
+        if (child != null && child != value) {
+            val found = reportDeepNumber(child, keys, depth + 1)
+            if (found != null) return found
+        }
+    }
+    return null
+}
+
 private fun reportMoverRows(value: dynamic): List<Pair<String, Double>> =
     rowsOf(value).mapNotNull { row ->
-        val symbol = text(pick(row, "symbol", "stockSymbol", "ticker")) ?: return@mapNotNull null
-        val pct = num(pick(row, "perChange", "percentageChange", "changePercent", "pChange", "percentChange")) ?: return@mapNotNull null
+        val symbol = text(pick(row, "symbol", "stockSymbol", "ticker", "securitySymbol", "scrip")) ?: return@mapNotNull null
+        val pct = num(pick(row, "perChange", "percentageChange", "changePercent", "pChange", "percentChange", "changePercentage", "percentage_change")) ?: return@mapNotNull null
         Pair(symbol, pct)
-    }.take(5)
+    }.distinctBy { it.first }.take(5)
 
 private fun reportActivityRows(value: dynamic, kind: String): List<Pair<String, Double>> =
     rowsOf(value).mapNotNull { row ->
-        val symbol = text(pick(row, "symbol", "stockSymbol", "ticker", "securitySymbol")) ?: return@mapNotNull null
+        val symbol = text(pick(row, "symbol", "stockSymbol", "ticker", "securitySymbol", "scrip")) ?: return@mapNotNull null
         val metric = when (kind) {
             "turnover" -> num(pick(row, "turnover", "totalTurnover", "totalTradeValue", "totalTradedValue", "turnoverValue", "totalTurnoverValue", "amount", "totalAmount", "contractAmount"))
-            "volume" -> num(pick(row, "volume", "totalVolume", "totalTradeQuantity", "quantity", "sharesTraded", "tradedShares"))
+            "volume" -> num(pick(row, "volume", "totalVolume", "totalTradeQuantity", "quantity", "sharesTraded", "tradedShares", "totalTradedQuantity"))
             else -> num(pick(row, "transactions", "totalTransactions", "totalTrades", "totalTradeCount", "transactionCount", "noOfTransactions", "tradeCount", "numberOfTransactions"))
         } ?: return@mapNotNull null
         symbol to metric
     }.distinctBy { it.first }.take(10)
 
 private fun reportData(payload: dynamic, indexBars: List<Bar> = emptyList()): DailyReportData {
-    val summary = pick(payload, "summary")
-    val indexNode = pick(payload, "nepse", "index")
-    val breadth = pick(payload, "breadth")
-    val rawAdv = num(pick(breadth, "advancing", "advancers"))
-    val rawFlat = num(pick(breadth, "unchanged", "unchangedScrips", "flat"))
-    val rawDec = num(pick(breadth, "declining", "decliners"))
+    val summary = pick(payload, "summary", "marketSummary")
+    val indexNode = pick(payload, "nepse", "index", "nepseIndex")
+    val breadth = pick(payload, "breadth", "marketBreadth")
+    val rawAdv = reportDeepNumber(breadth, listOf("advancing", "advancers", "advance"))
+    val rawFlat = reportDeepNumber(breadth, listOf("unchanged", "unchangedScrips", "flat", "neutral"))
+    val rawDec = reportDeepNumber(breadth, listOf("declining", "decliners", "decline"))
     val breadthTotal = (rawAdv ?: 0.0) + (rawFlat ?: 0.0) + (rawDec ?: 0.0)
-    val breadthUniverse = num(pick(payload, "breadthUniverse"))
-    val breadthComplete = payload?.breadthComplete == true &&
+    val breadthUniverse = reportDeepNumber(payload, listOf("breadthUniverse", "listedSymbols", "totalListed"))
+    val breadthComplete = (pick(payload, "breadthComplete") == true || pick(breadth, "complete") == true) &&
         rawAdv != null && rawFlat != null && rawDec != null &&
         rawAdv >= 0.0 && rawFlat >= 0.0 && rawDec >= 0.0 &&
         breadthTotal > 0.0 && (breadthUniverse == null || breadthTotal <= breadthUniverse)
     val adv = if (breadthComplete) rawAdv!!.toInt() else 0
     val flat = if (breadthComplete) rawFlat!!.toInt() else 0
     val dec = if (breadthComplete) rawDec!!.toInt() else 0
-    val sectorRows = rowsOf(pick(payload, "sectors"))
+    val sectorRows = rowsOf(pick(payload, "sectors", "sectorIndices"))
     var positiveSectors = 0
     var negativeSectors = 0
     for (sector in sectorRows) {
-        val pct = num(pick(sector, "changePercent", "perChange", "percentageChange"))
+        val pct = num(pick(sector, "changePercent", "perChange", "percentageChange", "change"))
         if (pct != null && pct > 0) positiveSectors++
         if (pct != null && pct < 0) negativeSectors++
     }
     val movers = pick(payload, "movers")
-    val updated = text(pick(payload, "updatedAt", "lastUpdated")) ?: ""
-    val indexValue = num(pick(indexNode, "currentValue", "indexValue", "value", "close", "index", "lastValue"))
-    val pointChange = num(pick(indexNode, "pointChange", "change", "difference"))
-    val pctChange = num(pick(indexNode, "perChange", "percentageChange", "changePercent", "percentChange"))
+    val updated = text(pick(payload, "updatedAt", "lastUpdated", "generatedTime")) ?: ""
+    val indexValue = reportDeepNumber(indexNode, listOf("currentValue", "indexValue", "value", "close", "index", "lastValue", "currentIndex"))
+    val pointChange = reportDeepNumber(indexNode, listOf("pointChange", "change", "difference", "changePoints"))
+    val pctChange = reportDeepNumber(indexNode, listOf("perChange", "percentageChange", "changePercent", "percentChange", "percentage"))
     val date = text(pick(payload, "tradingDate", "businessDate", "date"))
-        ?: text(pick(indexNode, "businessDate", "tradingDate", "date"))
+        ?: text(pick(indexNode, "businessDate", "tradingDate", "date", "generatedTime"))
         ?: shortDate(updated)
+    val activity = pick(payload, "activity", "leaders")
     return DailyReportData(
         date = date,
         updated = updated,
         index = indexValue,
         change = pointChange,
         pct = pctChange,
-        turnover = num(pick(summary, "totalTurnover", "turnover", "totalAmount", "amount"))
-            ?: num(pick(payload, "turnover", "totalTurnover")),
-        volume = num(pick(summary, "totalVolume", "volume", "totalTradedShares"))
-            ?: num(pick(payload, "volume", "totalVolume")),
-        trades = num(pick(summary, "totalTrades", "trades", "totalTransactions"))
-            ?: num(pick(payload, "totalTrades", "transactions")),
+        turnover = reportDeepNumber(summary, listOf("totalTurnover", "turnover", "totalAmount", "amount", "totalTradeValue"))
+            ?: reportDeepNumber(payload, listOf("turnover", "totalTurnover")),
+        volume = reportDeepNumber(summary, listOf("totalVolume", "volume", "totalTradedShares", "totalTradeQuantity"))
+            ?: reportDeepNumber(payload, listOf("volume", "totalVolume")),
+        trades = reportDeepNumber(summary, listOf("totalTrades", "trades", "totalTransactions", "transactionCount"))
+            ?: reportDeepNumber(payload, listOf("totalTrades", "transactions")),
         adv = adv,
         flat = flat,
         dec = dec,
         breadthComplete = breadthComplete && adv + flat + dec > 0,
-        gainers = reportMoverRows(pick(movers, "gainers")),
-        losers = reportMoverRows(pick(movers, "losers")),
-        topVolume = reportActivityRows(pick(payload?.activity, "volume"), "volume"),
-        topTurnover = reportActivityRows(pick(payload?.activity, "turnover"), "turnover"),
-        topTransactions = reportActivityRows(pick(payload?.activity, "transactions"), "transactions"),
+        gainers = reportMoverRows(pick(movers, "gainers", "topGainers").let { if (it == null) pick(payload, "gainers", "topGainers") else it }),
+        losers = reportMoverRows(pick(movers, "losers", "topLosers").let { if (it == null) pick(payload, "losers", "topLosers") else it }),
+        topVolume = reportActivityRows(pick(activity, "volume", "topVolume").let { if (it == null) pick(payload, "topTraded", "topVolume") else it }, "volume"),
+        topTurnover = reportActivityRows(pick(activity, "turnover", "topTurnover").let { if (it == null) pick(payload, "topTurnover") else it }, "turnover"),
+        topTransactions = reportActivityRows(pick(activity, "transactions", "topTransactions").let { if (it == null) pick(payload, "topTransactions") else it }, "transactions"),
         technical = if (indexBars.size >= 15) analyzeBars(indexBars) else null,
         positiveSectors = positiveSectors,
         negativeSectors = negativeSectors
