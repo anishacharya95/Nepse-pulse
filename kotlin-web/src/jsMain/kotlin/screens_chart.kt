@@ -87,7 +87,9 @@ fun advancedChartScreen(): HTMLElement {
     chartCard.appendChild(chartHead); chartCard.appendChild(chartHost); chartCard.appendChild(statusLine)
     val modeHost = el("div", "chart-ranges")
     val rangeHost = el("div", "chart-ranges")
-    val indicatorHost = el("div", "chart-toggles")\n    val candleStyleHost = el("div", "chart-ranges")\n    var candleStyle = "STANDARD"
+    val indicatorHost = el("div", "chart-toggles")
+    val candleStyleHost = el("div", "chart-ranges")
+    var candleStyle = "STANDARD"
     val chartControls = card("toolbar-card")
     var loadStock: () -> Unit = {}
     var loadSector: () -> Unit = {}
@@ -259,7 +261,7 @@ fun advancedChartScreen(): HTMLElement {
     body.appendChild(modeHost); body.appendChild(chartControls); body.appendChild(chartCard)
     loadSectors { rows ->
         sectors = rows
-        if (selectedSector.isBlank()) selectedSector = text(rows.firstOrNull()?.let { pick(it, "sector", "name") }) ?: ""
+        if (selectedSector.isBlank() && rows.isNotEmpty()) selectedSector = text(pick(rows[0], "sector", "name")) ?: ""
         if (mode == "sectors") { paintMode(); loadSector() }
     }
     if (mode == "stocks") loadStock() else loadSector()
