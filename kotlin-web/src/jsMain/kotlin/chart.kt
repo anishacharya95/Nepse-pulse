@@ -737,3 +737,58 @@ fun multiLineChart(
     }
     return wrap
 }
+
+
+// ---------------------------------------------------------------- sector index line chart
+fun sectorHistoryLineChart(points: List<Pair<Double, Double>>, label: String): HTMLElement {
+    val wrap = el("div", "chart kchart sector-history-chart")
+    wrap.appendChild(el("div", "kchart-legend", label + " · NEPSE sector index"))
+    val canvas = document.createElement("canvas") as HTMLCanvasElement
+    canvas.className = "chart-canvas kchart-canvas"
+    canvas.style.height = "340px"
+    canvas.style.width = "100%"
+    wrap.appendChild(canvas)
+    fun draw() {
+        val width = wrap.clientWidth.toDouble()
+        if (width < 20.0 || points.isEmpty()) return
+        val height = 340
+        val ctx = chartCanvasCtx(canvas, width, height)
+        val left = 12.0; val right = 70.0; val top = 18.0; val bottom = 28.0
+        val plotWidth = max(width - left - right, 40.0)
+        val plotHeight = max(height - top - bottom, 60.0)
+        val values = points.map { it.second }
+        var low = values.minOrNull() ?: 0.0
+        var high = values.maxOrNull() ?: 1.0
+        val spread = max(high - low, max(abs(high) * 0.002, 0.01))
+        low -= spread * 0.08; high += spread * 0.08
+        val range = max(high - low, 0.000001)
+        fun x(i: Int) = left + plotWidth * i / max(points.size - 1, 1).toDouble()
+        fun y(v: Double) = top + (high - v) / range * plotHeight
+        val grid = chartCss("--grid", "rgba(148,163,184,.16)")
+        val muted = chartCss("--muted", "#8ba0b8")
+        val accent = chartCss("--accent", "#4f9cf9")
+        ctx.font = "10px Inter, system-ui, sans-serif"
+        for (i in 0..4) {
+            val value = high - range * i / 4.0
+            val yy = top + plotHeight * i / 4.0
+            ctx.strokeStyle = grid; ctx.beginPath(); ctx.moveTo(left, yy); ctx.lineTo(left + plotWidth, yy); ctx.stroke()
+            ctx.fillStyle = muted; ctx.fillText(price(value), left + plotWidth + 6.0, yy + 3.5)
+        }
+        ctx.beginPath()
+        points.forEachIndexed { i, point -> if (i == 0) ctx.moveTo(x(i), y(point.second)) else ctx.lineTo(x(i), y(point.second)) }
+        ctx.strokeStyle = accent; ctx.lineWidth = 2.0; ctx.stroke()
+        val fill = ctx.createLinearGradient(0.0, top, 0.0, top + plotHeight)
+        fill.addColorStop(0.0, accent + "30"); fill.addColorStop(1.0, accent + "00")
+        ctx.lineTo(x(points.size - 1), top + plotHeight); ctx.lineTo(x(0), top + plotHeight); ctx.closePath()
+        ctx.fillStyle = fill; ctx.fill()
+        ctx.fillStyle = muted
+        val firstDate = chartDay(points.first().first); val lastDate = chartDay(points.last().first)
+        ctx.fillText(firstDate, left, height - 8.0)
+        ctx.fillText(lastDate, max(left + plotWidth - (ctx.measureText(lastDate).width as Double), left), height - 8.0)
+        ctx.fillStyle = accent; ctx.beginPath()
+        ctx.arc(x(points.size - 1), y(points.last().second), 3.5, 0.0, 6.283185307179586); ctx.fill()
+    }
+    window.setTimeout({ draw() }, 40)
+    NpChartRegistry.register { if (wrap.clientWidth > 0) draw() }
+    return wrap
+}
