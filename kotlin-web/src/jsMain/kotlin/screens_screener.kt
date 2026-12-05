@@ -182,7 +182,7 @@ fun advancedStockScreenerScreen(): HTMLElement {
         if (rows.size > 150) tableHost.appendChild(el("p", "muted small", "Showing the first 150 matches. Refine your filters to narrow the list."))
     }
 
-    paint()
-    registerRefresh { paint() }
+    loadMarket { _, _ -> paint() }
+    registerRefresh { loadMarket(true) { _, _ -> paint() } }
     return root
 }
