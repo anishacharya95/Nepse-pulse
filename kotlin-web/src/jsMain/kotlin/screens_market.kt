@@ -1612,3 +1612,4 @@ fun marketStructureScreen(): HTMLElement {
     return root
 }
 // Build trigger: keep native Android verification in sync with Kotlin chart, replay, report and market screens.
+// Dashboard also consumes the publisher news feed and verified daily stock sparklines.
