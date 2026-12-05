@@ -181,9 +181,14 @@ private fun parseReports(payload: dynamic): List<FinancialReport> {
     // duplicate records with slightly different fiscal-year formatting.
     // Collapse these to one period and retain the most complete/latest row.
     fun normalizedFiscalYear(value: String): String {
-        val digits = value.filter { it.isDigit() }
-        if (digits.length == 6) return digits.take(4) + digits.takeLast(2)
-        return digits
+        val parts = value.split("/", "-", "–").map { it.filter { ch -> ch.isDigit() } }.filter { it.isNotBlank() }
+        if (parts.size >= 2) {
+            val start = parts[0]
+            val end = parts[1]
+            val normalizedEnd = if (end.length == 2 && start.length >= 2) start.take(start.length - 2) + end else end
+            return start + normalizedEnd
+        }
+        return value.filter { it.isDigit() }
     }
     fun completeness(report: FinancialReport): Int {
         return listOf(
