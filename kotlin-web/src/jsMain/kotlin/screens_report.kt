@@ -60,6 +60,7 @@ fun reportScreen(): HTMLElement {
     report.id = "report-root"
 
     // A fixed print header repeats on every physical PDF sheet, including continuation sheets.
+    // The print wait below includes this running logo as well as page-level logos.
     val printHeader = el("div", "report-print-running-header")
     val printLogo = document.createElement("img") as HTMLImageElement
     printLogo.src = "nepse-pulse-exact-icon.png"
@@ -577,7 +578,7 @@ fun printReportPdf() {
     // has its brand mark and available real-history mini charts.
     var attempts = 0
     fun printWhenReady() {
-        val images = document.querySelectorAll(".report-logo")
+        val images = document.querySelectorAll(".report-logo, .report-print-logo")
         var logosReady = true
         for (i in 0 until images.length) {
             val image = images.item(i) as? HTMLImageElement ?: continue
