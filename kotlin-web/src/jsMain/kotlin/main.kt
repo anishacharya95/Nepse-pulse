@@ -12,7 +12,7 @@ val ROUTES = listOf(
     Route("news", "News & daily brief", "newspaper", "Markets"),
     Route("sectors", "Sector heatmap", "sectors", "Markets"),
     Route("structure", "Market structure", "structure", "Markets"),
-    Route("report", "Daily market report", "chart", "Markets"),
+    Route("report", "Daily market report", "chart", "Markets", false),
     Route("xray", "Stock X-Ray", "xray", "Research"),
     Route("screener", "Stock screener", "screener", "Research"),
     Route("fundamental", "Fundamental scanner", "calculator", "Research"),
@@ -407,6 +407,7 @@ fun go(route: String) {
         return
     }
     currentRoute = if (ROUTES.any { it.id == route }) route else "dashboard"
+    if (currentRoute == "daily-report" || currentRoute == "report") reportRefreshPending = true
     if (currentRoute != "xray") currentSymbol = ""
     refreshHook = null
     try {
@@ -444,7 +445,7 @@ fun render() {
     view.innerHTML = ""
     val screen = when (currentRoute) {
         "market" -> marketOverviewScreen()
-        "daily-report" -> dailyMarketReportScreen()
+        "daily-report" -> reportScreen()
         "report" -> reportScreen()
         "news" -> newsScreen()
         "fundamental" -> fundamentalScannerScreen()
