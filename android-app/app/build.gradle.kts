@@ -24,8 +24,8 @@ android {
         applicationId = "com.nepsepulse.app"
         minSdk = 25
         targetSdk = 36
-        versionCode = 13
-        versionName = "1.3"
+        versionCode = 12
+        versionName = "1.0"
         manifestPlaceholders["admobAppId"] = admobTestAppId
     }
 
