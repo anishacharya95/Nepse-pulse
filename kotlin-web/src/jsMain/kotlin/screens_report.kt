@@ -276,133 +276,9 @@ fun reportScreen(): HTMLElement {
     page4.appendChild(reportFooter(reportDate, 5))
     report.appendChild(page4)
 
-    // ---------------- Page 5: News and conclusion ----------------
-    val page5 = el("div", "report-page")
-    page5.appendChild(reportHeader("NEPSE Daily Market Report", "Page 6 of 10 · Notices, news and daily conclusion", reportDate))
-
-    val newsHost = el("div", "report-news")
-    newsHost.appendChild(skeleton(80))
-    page5.appendChild(newsHost)
-    loadFeed(listOf(
-        "/api/production/announcements" to "Announcements",
-        "/api/production/notices" to "Notices",
-        "/api/news?limit=12" to "Market news"
-    )) { items, errors ->
-        newsHost.innerHTML = ""
-        if (items.isEmpty()) {
-            newsHost.appendChild(emptyState("Notices and market news unavailable", if (errors.isEmpty()) "The provider returned no announcements for this session." else errors.first()))
-        } else {
-            for (item in items.take(8)) {
-                val row = el("div", "report-news-item")
-                row.appendChild(el("div", "report-news-title", item.title))
-                if (item.detail.isNotBlank() && item.detail != item.title) {
-                    row.appendChild(el("div", "report-news-detail", item.detail.take(180)))
-                }
-                row.appendChild(el("div", "report-news-meta", item.source + " · " + shortDate(item.date)))
-                newsHost.appendChild(row)
-            }
-        }
-    }
-
-    val conclusion = el("div", "report-conclusion")
-    conclusion.appendChild(el("h3", "", "Daily market summary"))
-    conclusion.appendChild(el("p", "", "NEPSE closed at " + price(close) + " (" + percent(pct) + "). Market breadth showed " + (breadth.first ?: 0) + " advancing versus " + (breadth.second ?: 0) + " declining securities."))
-    val bullFactors = el("ul", "report-notes")
-    bullFactors.appendChild(el("li", "", "Bullish factors: " + if ((breadth.first ?: 0) > (breadth.second ?: 0)) "positive breadth and advancing participation." else "limited; breadth was not clearly positive."))
-    bullFactors.appendChild(el("li", "", "Bearish factors: " + if ((breadth.second ?: 0) > (breadth.first ?: 0)) "declining participation outweighed advancers." else "limited; decliners did not dominate."))
-    bullFactors.appendChild(el("li", "", "Observations for the next session: monitor turnover concentration, sector leadership and the support/resistance estimates above."))
-    conclusion.appendChild(bullFactors)
-    page5.appendChild(conclusion)
-    page5.appendChild(reportFooter(reportDate, 6))
-    report.appendChild(page5)
-
-
-    // ---------------- Page 7: Top buyers ----------------
-    val page7 = el("div", "report-page")
-    page7.appendChild(reportHeader("NEPSE Daily Market Report", "Page 7 of 10 · Broker analysis · Top buyers", reportDate))
-    val buyerHost = el("div", "report-broker-host")
-    buyerHost.appendChild(loadingState("Loading today's executed floorsheet for broker analysis…"))
-    page7.appendChild(buyerHost)
-    loadFloorsheet { ok, error ->
-        buyerHost.innerHTML = ""
-        if (!ok || FloorsheetStore.rows.isEmpty()) {
-            buyerHost.appendChild(emptyState("Broker analysis unavailable", error ?: "Today's executed floorsheet is not available. No broker rankings have been fabricated."))
-        } else {
-            val flows = brokerFlows(FloorsheetStore.rows)
-            val buyers = flows.filter { it.buy > 0.0 }.sortedByDescending { it.buy }.take(10)
-            val mostActive = flows.maxByOrNull { it.total }
-            val stats = el("div", "report-stat-grid")
-            stats.appendChild(reportStat("Floorsheet rows", integer(FloorsheetStore.rows.size.toDouble()), ""))
-            stats.appendChild(reportStat("Active brokers", integer(flows.size.toDouble()), ""))
-            stats.appendChild(reportStat("Top active broker", mostActive?.let { it.name + " (#" + it.id + ")" } ?: "N/A", ""))
-            buyerHost.appendChild(stats)
-            buyerHost.appendChild(reportBrokerRanking("Top 10 buyers by executed value", buyers, true))
-            buyerHost.appendChild(el("div", "report-note", "Buy-side rankings aggregate recorded executed floorsheet contract value for the selected session. They do not indicate beneficial ownership or future intent."))
-        }
-    }
-    page7.appendChild(reportFooter(reportDate, 7))
-    report.appendChild(page7)
-
-    // ---------------- Page 8: Top sellers ----------------
-    val page8 = el("div", "report-page")
-    page8.appendChild(reportHeader("NEPSE Daily Market Report", "Page 8 of 10 · Broker analysis · Top sellers", reportDate))
-    val sellerHost = el("div", "report-broker-host")
-    sellerHost.appendChild(loadingState("Loading today's seller-side broker totals…"))
-    page8.appendChild(sellerHost)
-    loadFloorsheet { ok, error ->
-        sellerHost.innerHTML = ""
-        if (!ok || FloorsheetStore.rows.isEmpty()) {
-            sellerHost.appendChild(emptyState("Seller analysis unavailable", error ?: "Today's executed floorsheet is not available."))
-        } else {
-            val sellers = brokerFlows(FloorsheetStore.rows).filter { it.sell > 0.0 }.sortedByDescending { it.sell }.take(10)
-            sellerHost.appendChild(reportBrokerRanking("Top 10 sellers by executed value", sellers, false))
-            sellerHost.appendChild(el("div", "report-note", "Sell-side rankings aggregate recorded executed floorsheet contract value for the selected session. A broker may appear on both buyer and seller rankings."))
-        }
-    }
-    page8.appendChild(reportFooter(reportDate, 8))
-    report.appendChild(page8)
-
-    // ---------------- Page 9: Traders Zone Scan Desk ----------------
-    val page9 = el("div", "report-page")
-    page9.appendChild(reportHeader("NEPSE Daily Market Report", "Page 9 of 10 · Traders Zone · Scan Desk", reportDate))
-    val scanHost = el("div", "report-scan-host")
-    scanHost.appendChild(loadingState("Running technical scans on the provider-backed NEPSE universe…"))
-    page9.appendChild(scanHost)
-    loadTechnical { ok, error ->
-        scanHost.innerHTML = ""
-        if (!ok || TaStore.rows.isEmpty()) {
-            scanHost.appendChild(emptyState("Traders Zone Scan Desk unavailable", error ?: TaStore.error ?: "Verified technical scan data is unavailable."))
-        } else {
-            val scans = traderScans()
-            val summary = el("div", "report-stat-grid")
-            summary.appendChild(reportStat("Securities scanned", integer(TaStore.rows.size.toDouble()), ""))
-            summary.appendChild(reportStat("Scan strategies", integer(scans.size.toDouble()), ""))
-            summary.appendChild(reportStat("Updated", TaStore.updated.ifBlank { "Provider snapshot" }, ""))
-            scanHost.appendChild(summary)
-            for (scan in scans) {
-                val matches = TaStore.rows.filter(scan.test).sortedByDescending { it.change ?: 0.0 }.take(8)
-                val panel = el("div", "report-scan-panel")
-                panel.appendChild(el("div", "report-section-title", scan.name + " · " + TaStore.rows.count(scan.test) + " matches"))
-                panel.appendChild(el("div", "report-scan-description", scan.description))
-                if (matches.isEmpty()) {
-                    panel.appendChild(el("div", "muted small", "No securities currently match this scan."))
-                } else {
-                    val chips = el("div", "report-scan-chips")
-                    for (match in matches) chips.appendChild(el("span", "report-scan-chip", match.symbol + " · " + (match.change?.let { percent(it) } ?: "N/A")))
-                    panel.appendChild(chips)
-                }
-                scanHost.appendChild(panel)
-            }
-            scanHost.appendChild(el("div", "report-note", "Scan Desk signals are computed from the app's provider-backed daily technical screener. These are screening results, not buy/sell recommendations. Missing indicators are not imputed."))
-        }
-    }
-    page9.appendChild(reportFooter(reportDate, 9))
-    report.appendChild(page9)
-
-    
     // ---------------- Page 10: Three-month NEPSE OHLC technical trend ----------------
     val page10 = el("div", "report-page")
-    page10.appendChild(reportHeader("NEPSE Daily Market Report", "Page 10 of 10 · Technical Trend · Three-month OHLC", reportDate))
+    page10.appendChild(reportHeader("NEPSE Daily Market Report", "Page 6 of 10 · Technical Trend · Three-month OHLC", reportDate))
     page10.appendChild(el("div", "report-note", "Daily NEPSE index candles · approximately three months of trading sessions · volume shown beneath price. Charts use the same NEPSE history feed as the app's index charts."))
     val cleanChartCard = card("report-chart-card report-technical-chart-card")
     cleanChartCard.appendChild(cardHead("NEPSE OHLC · Price and volume", "Daily candlesticks · no MACD or RSI panels"))
@@ -443,9 +319,133 @@ fun reportScreen(): HTMLElement {
         indicatorChartHost.appendChild(emptyState("NEPSE indicators unavailable", "MACD and RSI require verified daily candles."))
     })
     page10.appendChild(el("div", "report-note", "MACD (12, 26, 9) and RSI (14) are calculated from the displayed daily close series. Indicator panels are analytical tools, not trading instructions."))
-    page10.appendChild(reportFooter(reportDate, 10))
+    page10.appendChild(reportFooter(reportDate, 6))
     report.appendChild(page10)
 
+    // ---------------- Page 5: News and conclusion ----------------
+    val page5 = el("div", "report-page")
+    page5.appendChild(reportHeader("NEPSE Daily Market Report", "Page 7 of 10 · Notices, news and daily conclusion", reportDate))
+
+    val newsHost = el("div", "report-news")
+    newsHost.appendChild(skeleton(80))
+    page5.appendChild(newsHost)
+    loadFeed(listOf(
+        "/api/production/announcements" to "Announcements",
+        "/api/production/notices" to "Notices",
+        "/api/news?limit=12" to "Market news"
+    )) { items, errors ->
+        newsHost.innerHTML = ""
+        if (items.isEmpty()) {
+            newsHost.appendChild(emptyState("Notices and market news unavailable", if (errors.isEmpty()) "The provider returned no announcements for this session." else errors.first()))
+        } else {
+            for (item in items.take(8)) {
+                val row = el("div", "report-news-item")
+                row.appendChild(el("div", "report-news-title", item.title))
+                if (item.detail.isNotBlank() && item.detail != item.title) {
+                    row.appendChild(el("div", "report-news-detail", item.detail.take(180)))
+                }
+                row.appendChild(el("div", "report-news-meta", item.source + " · " + shortDate(item.date)))
+                newsHost.appendChild(row)
+            }
+        }
+    }
+
+    val conclusion = el("div", "report-conclusion")
+    conclusion.appendChild(el("h3", "", "Daily market summary"))
+    conclusion.appendChild(el("p", "", "NEPSE closed at " + price(close) + " (" + percent(pct) + "). Market breadth showed " + (breadth.first ?: 0) + " advancing versus " + (breadth.second ?: 0) + " declining securities."))
+    val bullFactors = el("ul", "report-notes")
+    bullFactors.appendChild(el("li", "", "Bullish factors: " + if ((breadth.first ?: 0) > (breadth.second ?: 0)) "positive breadth and advancing participation." else "limited; breadth was not clearly positive."))
+    bullFactors.appendChild(el("li", "", "Bearish factors: " + if ((breadth.second ?: 0) > (breadth.first ?: 0)) "declining participation outweighed advancers." else "limited; decliners did not dominate."))
+    bullFactors.appendChild(el("li", "", "Observations for the next session: monitor turnover concentration, sector leadership and the support/resistance estimates above."))
+    conclusion.appendChild(bullFactors)
+    page5.appendChild(conclusion)
+    page5.appendChild(reportFooter(reportDate, 7))
+    report.appendChild(page5)
+
+
+    // ---------------- Page 7: Top buyers ----------------
+    val page7 = el("div", "report-page")
+    page7.appendChild(reportHeader("NEPSE Daily Market Report", "Page 8 of 10 · Broker analysis · Top buyers", reportDate))
+    val buyerHost = el("div", "report-broker-host")
+    buyerHost.appendChild(loadingState("Loading today's executed floorsheet for broker analysis…"))
+    page7.appendChild(buyerHost)
+    loadFloorsheet { ok, error ->
+        buyerHost.innerHTML = ""
+        if (!ok || FloorsheetStore.rows.isEmpty()) {
+            buyerHost.appendChild(emptyState("Broker analysis unavailable", error ?: "Today's executed floorsheet is not available. No broker rankings have been fabricated."))
+        } else {
+            val flows = brokerFlows(FloorsheetStore.rows)
+            val buyers = flows.filter { it.buy > 0.0 }.sortedByDescending { it.buy }.take(10)
+            val mostActive = flows.maxByOrNull { it.total }
+            val stats = el("div", "report-stat-grid")
+            stats.appendChild(reportStat("Floorsheet rows", integer(FloorsheetStore.rows.size.toDouble()), ""))
+            stats.appendChild(reportStat("Active brokers", integer(flows.size.toDouble()), ""))
+            stats.appendChild(reportStat("Top active broker", mostActive?.let { it.name + " (#" + it.id + ")" } ?: "N/A", ""))
+            buyerHost.appendChild(stats)
+            buyerHost.appendChild(reportBrokerRanking("Top 10 buyers by executed value", buyers, true))
+            buyerHost.appendChild(el("div", "report-note", "Buy-side rankings aggregate recorded executed floorsheet contract value for the selected session. They do not indicate beneficial ownership or future intent."))
+        }
+    }
+    page7.appendChild(reportFooter(reportDate, 8))
+    report.appendChild(page7)
+
+    // ---------------- Page 8: Top sellers ----------------
+    val page8 = el("div", "report-page")
+    page8.appendChild(reportHeader("NEPSE Daily Market Report", "Page 9 of 10 · Broker analysis · Top sellers", reportDate))
+    val sellerHost = el("div", "report-broker-host")
+    sellerHost.appendChild(loadingState("Loading today's seller-side broker totals…"))
+    page8.appendChild(sellerHost)
+    loadFloorsheet { ok, error ->
+        sellerHost.innerHTML = ""
+        if (!ok || FloorsheetStore.rows.isEmpty()) {
+            sellerHost.appendChild(emptyState("Seller analysis unavailable", error ?: "Today's executed floorsheet is not available."))
+        } else {
+            val sellers = brokerFlows(FloorsheetStore.rows).filter { it.sell > 0.0 }.sortedByDescending { it.sell }.take(10)
+            sellerHost.appendChild(reportBrokerRanking("Top 10 sellers by executed value", sellers, false))
+            sellerHost.appendChild(el("div", "report-note", "Sell-side rankings aggregate recorded executed floorsheet contract value for the selected session. A broker may appear on both buyer and seller rankings."))
+        }
+    }
+    page8.appendChild(reportFooter(reportDate, 9))
+    report.appendChild(page8)
+
+    // ---------------- Page 9: Traders Zone Scan Desk ----------------
+    val page9 = el("div", "report-page")
+    page9.appendChild(reportHeader("NEPSE Daily Market Report", "Page 10 of 10 · Traders Zone · Scan Desk", reportDate))
+    val scanHost = el("div", "report-scan-host")
+    scanHost.appendChild(loadingState("Running technical scans on the provider-backed NEPSE universe…"))
+    page9.appendChild(scanHost)
+    loadTechnical { ok, error ->
+        scanHost.innerHTML = ""
+        if (!ok || TaStore.rows.isEmpty()) {
+            scanHost.appendChild(emptyState("Traders Zone Scan Desk unavailable", error ?: TaStore.error ?: "Verified technical scan data is unavailable."))
+        } else {
+            val scans = traderScans()
+            val summary = el("div", "report-stat-grid")
+            summary.appendChild(reportStat("Securities scanned", integer(TaStore.rows.size.toDouble()), ""))
+            summary.appendChild(reportStat("Scan strategies", integer(scans.size.toDouble()), ""))
+            summary.appendChild(reportStat("Updated", TaStore.updated.ifBlank { "Provider snapshot" }, ""))
+            scanHost.appendChild(summary)
+            for (scan in scans) {
+                val matches = TaStore.rows.filter(scan.test).sortedByDescending { it.change ?: 0.0 }.take(8)
+                val panel = el("div", "report-scan-panel")
+                panel.appendChild(el("div", "report-section-title", scan.name + " · " + TaStore.rows.count(scan.test) + " matches"))
+                panel.appendChild(el("div", "report-scan-description", scan.description))
+                if (matches.isEmpty()) {
+                    panel.appendChild(el("div", "muted small", "No securities currently match this scan."))
+                } else {
+                    val chips = el("div", "report-scan-chips")
+                    for (match in matches) chips.appendChild(el("span", "report-scan-chip", match.symbol + " · " + (match.change?.let { percent(it) } ?: "N/A")))
+                    panel.appendChild(chips)
+                }
+                scanHost.appendChild(panel)
+            }
+            scanHost.appendChild(el("div", "report-note", "Scan Desk signals are computed from the app's provider-backed daily technical screener. These are screening results, not buy/sell recommendations. Missing indicators are not imputed."))
+        }
+    }
+    page9.appendChild(reportFooter(reportDate, 10))
+    report.appendChild(page9)
+
+    
     return root
 }
 
