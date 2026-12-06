@@ -74,7 +74,7 @@ fun reportScreen(): HTMLElement {
 
     // ---------------- Page 1: Market overview ----------------
     val page1 = el("div", "report-page")
-    page1.appendChild(reportHeader("NEPSE Daily Market Report", "Page 1 of 9 · Market overview", reportDate))
+    page1.appendChild(reportHeader("NEPSE Daily Market Report", "Page 1 of 10 · Market overview", reportDate))
     val coverTitle = el("div", "report-cover-title", "NEPSE Market Overview")
     page1.appendChild(coverTitle)
     page1.appendChild(el("div", "report-cover-sub", "Closing session summary, breadth and index movement"))
@@ -131,7 +131,7 @@ fun reportScreen(): HTMLElement {
 
     // ---------------- Page 2: Market movers ----------------
     val page2 = el("div", "report-page")
-    page2.appendChild(reportHeader("NEPSE Daily Market Report", "Page 2 of 9 · Gainers and losers", reportDate))
+    page2.appendChild(reportHeader("NEPSE Daily Market Report", "Page 2 of 10 · Gainers and losers", reportDate))
 
     val apiGainers = quotesOf(payload?.gainers).filter { (it.change ?: it.pct ?: 0.0) > 0.0 }.take(10)
     val apiLosers = quotesOf(payload?.losers).filter { (it.change ?: it.pct ?: 0.0) < 0.0 }.take(10)
@@ -147,7 +147,7 @@ fun reportScreen(): HTMLElement {
 
     // ---------------- Page 3: Volume and turnover ----------------
     val page3m = el("div", "report-page")
-    page3m.appendChild(reportHeader("NEPSE Daily Market Report", "Page 3 of 9 · Volume and turnover leaders", reportDate))
+    page3m.appendChild(reportHeader("NEPSE Daily Market Report", "Page 3 of 10 · Volume and turnover leaders", reportDate))
     page3m.appendChild(reportTableSection("Top 10 volume leaders", volumeRows, null, "VOLUME", { integer(it.volume) }))
     page3m.appendChild(reportTableSection("Top 10 turnover leaders", turnoverRows, null, "TURNOVER", { rupees(it.turnover) }))
     page3m.appendChild(reportFooter(reportDate, 3))
@@ -155,7 +155,7 @@ fun reportScreen(): HTMLElement {
 
     // ---------------- Page 4: Sector performance ----------------
     val page3 = el("div", "report-page")
-    page3.appendChild(reportHeader("NEPSE Daily Market Report", "Page 4 of 9 · Sector performance", reportDate))
+    page3.appendChild(reportHeader("NEPSE Daily Market Report", "Page 4 of 10 · Sector performance", reportDate))
 
     // Use the exact live sector fields consumed by the Sector Heatmap.
     // Never treat point-change as percentage-change or use a fallback key with different units.
@@ -219,7 +219,7 @@ fun reportScreen(): HTMLElement {
 
     // ---------------- Page 4: Market analysis ----------------
     val page4 = el("div", "report-page")
-    page4.appendChild(reportHeader("NEPSE Daily Market Report", "Page 5 of 9 · Market analysis", reportDate))
+    page4.appendChild(reportHeader("NEPSE Daily Market Report", "Page 5 of 10 · Market analysis", reportDate))
 
     val analysisGrid = el("div", "report-stat-grid")
     analysisGrid.appendChild(reportStat("Advance/decline", (breadth.first ?: 0).toString() + " / " + (breadth.second ?: 0).toString(), ""))
@@ -278,7 +278,7 @@ fun reportScreen(): HTMLElement {
 
     // ---------------- Page 5: News and conclusion ----------------
     val page5 = el("div", "report-page")
-    page5.appendChild(reportHeader("NEPSE Daily Market Report", "Page 6 of 9 · Notices, news and daily conclusion", reportDate))
+    page5.appendChild(reportHeader("NEPSE Daily Market Report", "Page 6 of 10 · Notices, news and daily conclusion", reportDate))
 
     val newsHost = el("div", "report-news")
     newsHost.appendChild(skeleton(80))
@@ -319,7 +319,7 @@ fun reportScreen(): HTMLElement {
 
     // ---------------- Page 7: Top buyers ----------------
     val page7 = el("div", "report-page")
-    page7.appendChild(reportHeader("NEPSE Daily Market Report", "Page 7 of 9 · Broker analysis · Top buyers", reportDate))
+    page7.appendChild(reportHeader("NEPSE Daily Market Report", "Page 7 of 10 · Broker analysis · Top buyers", reportDate))
     val buyerHost = el("div", "report-broker-host")
     buyerHost.appendChild(loadingState("Loading today's executed floorsheet for broker analysis…"))
     page7.appendChild(buyerHost)
@@ -345,7 +345,7 @@ fun reportScreen(): HTMLElement {
 
     // ---------------- Page 8: Top sellers ----------------
     val page8 = el("div", "report-page")
-    page8.appendChild(reportHeader("NEPSE Daily Market Report", "Page 8 of 9 · Broker analysis · Top sellers", reportDate))
+    page8.appendChild(reportHeader("NEPSE Daily Market Report", "Page 8 of 10 · Broker analysis · Top sellers", reportDate))
     val sellerHost = el("div", "report-broker-host")
     sellerHost.appendChild(loadingState("Loading today's seller-side broker totals…"))
     page8.appendChild(sellerHost)
@@ -364,7 +364,7 @@ fun reportScreen(): HTMLElement {
 
     // ---------------- Page 9: Traders Zone Scan Desk ----------------
     val page9 = el("div", "report-page")
-    page9.appendChild(reportHeader("NEPSE Daily Market Report", "Page 9 of 9 · Traders Zone · Scan Desk", reportDate))
+    page9.appendChild(reportHeader("NEPSE Daily Market Report", "Page 9 of 10 · Traders Zone · Scan Desk", reportDate))
     val scanHost = el("div", "report-scan-host")
     scanHost.appendChild(loadingState("Running technical scans on the provider-backed NEPSE universe…"))
     page9.appendChild(scanHost)
