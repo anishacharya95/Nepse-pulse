@@ -276,7 +276,8 @@ fun reportScreen(): HTMLElement {
     page4.appendChild(reportFooter(reportDate, 5))
     report.appendChild(page4)
 
-    // ---------------- Page 10: Three-month NEPSE OHLC technical trend ----------------
+    // ---------------- Page 6: Three-month NEPSE OHLC technical trend ----------------
+    // Keep this report page sourced from real daily index candles only.
     val page10 = el("div", "report-page")
     page10.appendChild(reportHeader("NEPSE Daily Market Report", "Page 6 of 10 · Technical Trend · Three-month OHLC", reportDate))
     page10.appendChild(el("div", "report-note", "Daily NEPSE index candles · approximately three months of trading sessions · volume shown beneath price. Charts use the same NEPSE history feed as the app's index charts."))
