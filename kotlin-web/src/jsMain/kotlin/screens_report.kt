@@ -58,6 +58,19 @@ fun reportScreen(): HTMLElement {
 
     val report = el("div", "report-root")
     report.id = "report-root"
+
+    // A fixed print header repeats on every physical PDF sheet, including continuation sheets.
+    val printHeader = el("div", "report-print-running-header")
+    val printLogo = document.createElement("img") as HTMLImageElement
+    printLogo.src = "nepse-pulse-exact-icon.png"
+    printLogo.alt = "NEPSE Pulse logo"
+    printLogo.width = 30
+    printLogo.height = 30
+    printLogo.className = "report-print-logo"
+    printHeader.appendChild(printLogo)
+    printHeader.appendChild(el("div", "report-print-brand", "NEPSE PULSE"))
+    printHeader.appendChild(el("div", "report-print-label", "DAILY MARKET REPORT"))
+    report.appendChild(printHeader)
     body.appendChild(report)
 
     val payload = Ctx.market
