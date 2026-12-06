@@ -212,7 +212,7 @@ fun reportScreen(): HTMLElement {
     chartCard2.appendChild(barsHost)
     page3.appendChild(chartCard2)
     page3.appendChild(el("div", "report-note", "Source: live NEPSE Pulse sector snapshot (/api/sectors). Index values and percentage changes are shown only when supplied by the feed; missing turnover or breadth fields remain N/A."))
-    page3.appendChild(reportFooter(reportDate, 3))
+    page3.appendChild(reportFooter(reportDate, 4))
     report.appendChild(page3)
 
     // ---------------- Page 4: Market analysis ----------------
@@ -275,12 +275,12 @@ fun reportScreen(): HTMLElement {
 
     page4.appendChild(srHost)
     page4.appendChild(el("div", "report-note", "Analytical estimates are labelled as estimates and are not predictions or guaranteed outcomes."))
-    page4.appendChild(reportFooter(reportDate, 4))
+    page4.appendChild(reportFooter(reportDate, 5))
     report.appendChild(page4)
 
     // ---------------- Page 5: News and conclusion ----------------
     val page5 = el("div", "report-page")
-    page5.appendChild(reportHeader("NEPSE Daily Market Report", "Page 5 of 5 · News and daily conclusion", reportDate))
+    page5.appendChild(reportHeader("NEPSE Daily Market Report", "Page 6 of 9 · Notices, news and daily conclusion", reportDate))
 
     val newsHost = el("div", "report-news")
     newsHost.appendChild(skeleton(80))
@@ -315,7 +315,7 @@ fun reportScreen(): HTMLElement {
     bullFactors.appendChild(el("li", "", "Observations for the next session: monitor turnover concentration, sector leadership and the support/resistance estimates above."))
     conclusion.appendChild(bullFactors)
     page5.appendChild(conclusion)
-    page5.appendChild(reportFooter(reportDate, 5))
+    page5.appendChild(reportFooter(reportDate, 6))
     report.appendChild(page5)
 
 
@@ -398,8 +398,8 @@ fun reportScreen(): HTMLElement {
             scanHost.appendChild(el("div", "report-note", "Scan Desk signals are computed from the app's provider-backed daily technical screener. These are screening results, not buy/sell recommendations. Missing indicators are not imputed."))
         }
     }
-    page7.appendChild(reportFooter(reportDate, 7))
-    report.appendChild(page7)
+    page9.appendChild(reportFooter(reportDate, 9))
+    report.appendChild(page9)
 
     return root
 }
