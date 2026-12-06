@@ -19,3 +19,7 @@
 -keepclasseswithmembernames,includedescriptorclasses class * {
     native <methods>;
 }
+
+# Repackage eligible release classes into a short namespace so R8 performs
+# class-name obfuscation as well as shrinking and optimization.
+-repackageclasses np
