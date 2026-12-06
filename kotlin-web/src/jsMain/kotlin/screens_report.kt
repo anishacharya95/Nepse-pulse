@@ -262,11 +262,7 @@ fun reportScreen(): HTMLElement {
             g.appendChild(reportStat("52-week low", price(analysis.low52), ""))
             srCard.appendChild(g)
             srHost.appendChild(srCard)
-            val historyChart = card("report-chart-card")
-            historyChart.appendChild(cardHead("NEPSE technical trend", "Daily historical closes"))
-            historyChart.appendChild(areaChart(bars, 220, intraday = false, trendChange = analysis.changePct))
-            srHost.appendChild(historyChart)
-            srHost.appendChild(el("p", "muted small", "Support and resistance are analytical estimates. RSI, moving averages and MACD describe historical price action; they are not guaranteed forecasts."))
+            srHost.appendChild(el("p", "muted small", "Three-month OHLC candlestick views with and without MACD and RSI are provided on the dedicated Technical Trend chart page."))
         } else {
             srHost.appendChild(emptyState("Historical data unavailable", "Technical indicators require at least 20 verified daily index candles."))
         }
@@ -402,6 +398,53 @@ fun reportScreen(): HTMLElement {
     }
     page9.appendChild(reportFooter(reportDate, 9))
     report.appendChild(page9)
+
+    
+    // ---------------- Page 10: Three-month NEPSE OHLC technical trend ----------------
+    val page10 = el("div", "report-page")
+    page10.appendChild(reportHeader("NEPSE Daily Market Report", "Page 10 of 10 · Technical Trend · Three-month OHLC", reportDate))
+    page10.appendChild(el("div", "report-note", "Daily NEPSE index candles · approximately three months of trading sessions · volume shown beneath price. Charts use the same NEPSE history feed as the app's index charts."))
+    val cleanChartCard = card("report-chart-card report-technical-chart-card")
+    cleanChartCard.appendChild(cardHead("NEPSE OHLC · Price and volume", "Daily candlesticks · no MACD or RSI panels"))
+    val cleanChartHost = el("div", "report-kchart-host")
+    cleanChartCard.appendChild(cleanChartHost)
+    page10.appendChild(cleanChartCard)
+    val indicatorChartCard = card("report-chart-card report-technical-chart-card")
+    indicatorChartCard.appendChild(cardHead("NEPSE OHLC · MACD and RSI", "Daily candlesticks with MACD and RSI indicator panels"))
+    val indicatorChartHost = el("div", "report-kchart-host")
+    indicatorChartCard.appendChild(indicatorChartHost)
+    page10.appendChild(indicatorChartCard)
+    val technicalSource = el("div", "report-note", "Loading verified three-month NEPSE daily OHLC history…")
+    page10.appendChild(technicalSource)
+    loadHistory("INDEX:58", countback = 75, onData = { history ->
+        val threeMonths = normalizeBars(history).takeLast(65)
+        if (threeMonths.size < 20) {
+            technicalSource.textContent = "The NEPSE history feed returned fewer than 20 daily candles. Charts are omitted rather than filled with estimated values."
+            cleanChartHost.appendChild(emptyState("Insufficient NEPSE history", "At least 20 daily OHLC candles are required."))
+            indicatorChartHost.appendChild(emptyState("Insufficient NEPSE history", "At least 20 daily OHLC candles are required."))
+        } else {
+            technicalSource.textContent = "Source: /api/history?index=58 · " + threeMonths.size + " daily candles · " + chartDay(threeMonths.first().time) + " to " + chartDay(threeMonths.last().time) + "."
+            val cleanChart = NpKChart(cleanChartHost, height = 300, intraday = false)
+            cleanChart.symbol = "NEPSE"
+            cleanChart.rangeLabel = "3M"
+            cleanChart.intervalLabel = "1D"
+            cleanChart.setIndicators(emptySet())
+            cleanChart.setData(threeMonths)
+            val indicatorChart = NpKChart(indicatorChartHost, height = 380, intraday = false)
+            indicatorChart.symbol = "NEPSE"
+            indicatorChart.rangeLabel = "3M"
+            indicatorChart.intervalLabel = "1D"
+            indicatorChart.setIndicators(linkedSetOf("MACD", "RSI"))
+            indicatorChart.setData(threeMonths)
+        }
+    }, onError = { message ->
+        technicalSource.textContent = "Three-month NEPSE OHLC history unavailable: " + message
+        cleanChartHost.appendChild(emptyState("NEPSE OHLC unavailable", "The index history service did not return daily candles."))
+        indicatorChartHost.appendChild(emptyState("NEPSE indicators unavailable", "MACD and RSI require verified daily candles."))
+    })
+    page10.appendChild(el("div", "report-note", "MACD (12, 26, 9) and RSI (14) are calculated from the displayed daily close series. Indicator panels are analytical tools, not trading instructions."))
+    page10.appendChild(reportFooter(reportDate, 10))
+    report.appendChild(page10)
 
     return root
 }
