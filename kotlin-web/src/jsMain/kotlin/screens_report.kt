@@ -151,51 +151,61 @@ fun reportScreen(): HTMLElement {
     val page3 = el("div", "report-page")
     page3.appendChild(reportHeader("NEPSE Daily Market Report", "Page 3 of 5 · Sector performance", reportDate))
 
-    val sectors = dedupSectors(Ctx.sectors)
-    val strongest = sectors.maxByOrNull { num(pick(it, "changePercent", "change")) ?: Double.NEGATIVE_INFINITY }
-    val weakest = sectors.minByOrNull { num(pick(it, "changePercent", "change")) ?: Double.POSITIVE_INFINITY }
+    // Use the exact live sector fields consumed by the Sector Heatmap.
+    // Never treat point-change as percentage-change or use a fallback key with different units.
+    val sectors = dedupSectors(Ctx.sectors).filter {
+        text(pick(it, "sector", "name")) != null && num(pick(it, "indexValue")) != null
+    }
+    val strongest = sectors.filter { num(pick(it, "changePercent")) != null }.maxByOrNull { num(pick(it, "changePercent")) ?: Double.NEGATIVE_INFINITY }
+    val weakest = sectors.filter { num(pick(it, "changePercent")) != null }.minByOrNull { num(pick(it, "changePercent")) ?: Double.POSITIVE_INFINITY }
+    val sectorUp = sectors.count { (num(pick(it, "changePercent")) ?: 0.0) > 0.0 }
+    val sectorDown = sectors.count { (num(pick(it, "changePercent")) ?: 0.0) < 0.0 }
+    val sectorFlat = sectors.count { (num(pick(it, "changePercent")) ?: 0.0) == 0.0 }
     val sectorGrid = el("div", "report-stat-grid")
-    if (strongest != null) sectorGrid.appendChild(reportStat("Strongest sector", text(pick(strongest, "sector", "name", "index")) ?: "—", "up"))
-    if (weakest != null) sectorGrid.appendChild(reportStat("Weakest sector", text(pick(weakest, "sector", "name", "index")) ?: "—", "down"))
+    sectorGrid.appendChild(reportStat("Strongest sector", strongest?.let { text(pick(it, "sector", "name")) ?: "—" } ?: "N/A", "up"))
+    sectorGrid.appendChild(reportStat("Weakest sector", weakest?.let { text(pick(it, "sector", "name")) ?: "—" } ?: "N/A", "down"))
     sectorGrid.appendChild(reportStat("Sectors tracked", integer(sectors.size.toDouble()), ""))
+    sectorGrid.appendChild(reportStat("Sector breadth", "$sectorUp up · $sectorDown down · $sectorFlat flat", ""))
     page3.appendChild(sectorGrid)
 
-    val sectorTable = dataTable(listOf("SECTOR", "CLOSE", "CHANGE", "% CHANGE", "TURNOVER"), setOf(1, 2, 3, 4))
-    for (row in sectors.sortedByDescending { abs(num(pick(it, "changePercent", "change")) ?: 0.0) }) {
-        val name = (text(pick(row, "sector", "name", "index")) ?: "Sector").let { if (it.endsWith(" Index", true)) it.dropLast(6).trim() else it }
+    val sectorTable = dataTable(listOf("SECTOR", "INDEX VALUE", "POINT CHANGE", "% CHANGE", "ADV / DEC"), setOf(1, 2, 3, 4))
+    for (row in sectors.sortedByDescending { abs(num(pick(it, "changePercent")) ?: 0.0) }) {
+        val name = text(pick(row, "sector", "name")) ?: "Sector"
+        val pctValue = num(pick(row, "changePercent"))
+        val adv = num(pick(row, "advancing"))
+        val dec = num(pick(row, "declining"))
         sectorTable.row(listOf(
             el("div", "", name),
-            el("div", "mono", price(num(pick(row, "close", "indexValue", "value")))),
-            el("div", "mono", changePoints(num(pick(row, "change", "pointChange")))),
-            el("div", "mono tone-" + sectorTone(num(pick(row, "changePercent", "change"))), percent(num(pick(row, "changePercent", "change")))),
-            el("div", "mono", rupees(num(pick(row, "turnover"))))
+            el("div", "mono", price(num(pick(row, "indexValue")))),
+            el("div", "mono", changePoints(num(pick(row, "change")))),
+            el("div", "mono tone-" + sectorTone(pctValue), percent(pctValue)),
+            el("div", "mono", if (adv != null || dec != null) integer(adv) + " / " + integer(dec) else "N/A")
         ))
     }
+    if (sectors.isEmpty()) sectorTable.empty("Live sector snapshot unavailable. No sector values are being estimated.")
     page3.appendChild(sectorTable.root.parentElement as HTMLElement)
 
-    // Sector comparison chart (simple bars)
     val chartCard2 = card("report-chart-card")
-    chartCard2.appendChild(cardHead("Sector performance comparison", "Daily percentage change"))
+    chartCard2.appendChild(cardHead("Sector performance comparison", "Live daily percentage change from /api/sectors"))
     val barsHost = el("div", "report-sector-bars")
-    for (row in sectors.sortedByDescending { num(pick(it, "changePercent", "change")) ?: 0.0 }.take(12)) {
-        val name = (text(pick(row, "sector", "name", "index")) ?: "Sector").let { if (it.endsWith(" Index", true)) it.dropLast(6).trim() else it }
-        val pctValue = num(pick(row, "changePercent", "change"))
+    val maxSectorMove = sectors.mapNotNull { num(pick(it, "changePercent"))?.let { v -> abs(v) } }.maxOrNull()?.coerceAtLeast(0.01) ?: 1.0
+    for (row in sectors.sortedByDescending { num(pick(it, "changePercent")) ?: Double.NEGATIVE_INFINITY }) {
+        val name = text(pick(row, "sector", "name")) ?: continue
+        val pctValue = num(pick(row, "changePercent")) ?: continue
         val bar = el("div", "report-bar-row")
         bar.appendChild(el("span", "report-bar-name", name.take(24)))
         val track = el("div", "report-bar-track")
-        val fill = el("div", "report-bar-fill " + if ((pctValue ?: 0.0) >= 0) "up" else "down")
-        fill.style.width = (abs(pctValue ?: 0.0).coerceAtMost(10.0) * 10.0).roundToInt().toString() + "%"
+        val fill = el("div", "report-bar-fill " + if (pctValue >= 0) "up" else "down")
+        fill.style.width = (abs(pctValue) / maxSectorMove * 100.0).roundToInt().coerceIn(2, 100).toString() + "%"
         track.appendChild(fill)
         bar.appendChild(track)
         bar.appendChild(el("span", "report-bar-value tone-" + sectorTone(pctValue), percent(pctValue)))
         barsHost.appendChild(bar)
     }
+    if (sectors.none { num(pick(it, "changePercent")) != null }) barsHost.appendChild(emptyState("Sector comparison unavailable", "The live sector endpoint did not provide daily percentage changes."))
     chartCard2.appendChild(barsHost)
     page3.appendChild(chartCard2)
-
-    // Sector breadth
-    val breadthNote = el("div", "report-note", "Sector market breadth is derived from advancing versus declining sector indices where the provider publishes them.")
-    page3.appendChild(breadthNote)
+    page3.appendChild(el("div", "report-note", "Source: live NEPSE Pulse sector snapshot (/api/sectors). Index values and percentage changes are shown only when supplied by the feed; missing turnover or breadth fields remain N/A."))
     page3.appendChild(reportFooter(reportDate, 3))
     report.appendChild(page3)
 
@@ -271,11 +281,12 @@ fun reportScreen(): HTMLElement {
     page5.appendChild(newsHost)
     loadFeed(listOf(
         "/api/production/announcements" to "Announcements",
-        "/api/production/notices" to "Notices"
+        "/api/production/notices" to "Notices",
+        "/api/news?limit=12" to "Market news"
     )) { items, errors ->
         newsHost.innerHTML = ""
         if (items.isEmpty()) {
-            newsHost.appendChild(emptyState("No provider updates available", if (errors.isEmpty()) "The provider returned no announcements for this session." else errors.first()))
+            newsHost.appendChild(emptyState("Notices and market news unavailable", if (errors.isEmpty()) "The provider returned no announcements for this session." else errors.first()))
         } else {
             for (item in items.take(8)) {
                 val row = el("div", "report-news-item")
@@ -301,10 +312,108 @@ fun reportScreen(): HTMLElement {
     page5.appendChild(reportFooter(reportDate, 5))
     report.appendChild(page5)
 
+
+    // ---------------- Page 6: Broker analysis ----------------
+    val page6 = el("div", "report-page")
+    page6.appendChild(reportHeader("NEPSE Daily Market Report", "Broker analysis · buyers, sellers and activity", reportDate))
+    val brokerHost = el("div", "report-broker-host")
+    brokerHost.appendChild(loadingState("Loading today's executed floorsheet for broker analysis…"))
+    page6.appendChild(brokerHost)
+    loadFloorsheet { ok, error ->
+        brokerHost.innerHTML = ""
+        if (!ok || FloorsheetStore.rows.isEmpty()) {
+            brokerHost.appendChild(emptyState("Broker analysis unavailable", error ?: "Today's executed floorsheet is not available. No broker rankings have been fabricated."))
+        } else {
+            val flows = brokerFlows(FloorsheetStore.rows)
+            val buyers = flows.filter { it.buy > 0.0 }.sortedByDescending { it.buy }.take(10)
+            val sellers = flows.filter { it.sell > 0.0 }.sortedByDescending { it.sell }.take(10)
+            val mostActive = flows.maxByOrNull { it.total }
+            val stats = el("div", "report-stat-grid")
+            stats.appendChild(reportStat("Floorsheet rows", integer(FloorsheetStore.rows.size.toDouble()), ""))
+            stats.appendChild(reportStat("Active brokers", integer(flows.size.toDouble()), ""))
+            stats.appendChild(reportStat("Top active broker", mostActive?.let { it.name + " (#" + it.id + ")" } ?: "N/A", ""))
+            brokerHost.appendChild(stats)
+            brokerHost.appendChild(reportBrokerRanking("Top 10 buyers by executed value", buyers, true))
+            brokerHost.appendChild(reportBrokerRanking("Top 10 sellers by executed value", sellers, false))
+            brokerHost.appendChild(el("div", "report-note", "Broker rankings are aggregated from today's available executed floorsheet rows. They describe recorded buy/sell-side contract value, not beneficial ownership or future intent."))
+        }
+    }
+    page6.appendChild(reportFooter(reportDate, 6))
+    report.appendChild(page6)
+
+    // ---------------- Page 7: Traders Zone Scan Desk ----------------
+    val page7 = el("div", "report-page")
+    page7.appendChild(reportHeader("NEPSE Daily Market Report", "Traders Zone · Scan Desk", reportDate))
+    val scanHost = el("div", "report-scan-host")
+    scanHost.appendChild(loadingState("Running technical scans on the provider-backed NEPSE universe…"))
+    page7.appendChild(scanHost)
+    loadTechnical { ok, error ->
+        scanHost.innerHTML = ""
+        if (!ok || TaStore.rows.isEmpty()) {
+            scanHost.appendChild(emptyState("Traders Zone Scan Desk unavailable", error ?: TaStore.error ?: "Verified technical scan data is unavailable."))
+        } else {
+            val scans = traderScans()
+            val summary = el("div", "report-stat-grid")
+            summary.appendChild(reportStat("Securities scanned", integer(TaStore.rows.size.toDouble()), ""))
+            summary.appendChild(reportStat("Scan strategies", integer(scans.size.toDouble()), ""))
+            summary.appendChild(reportStat("Updated", TaStore.updated.ifBlank { "Provider snapshot" }, ""))
+            scanHost.appendChild(summary)
+            for (scan in scans) {
+                val matches = TaStore.rows.filter(scan.test).sortedByDescending { it.change ?: 0.0 }.take(8)
+                val panel = el("div", "report-scan-panel")
+                panel.appendChild(el("div", "report-section-title", scan.name + " · " + TaStore.rows.count(scan.test) + " matches"))
+                panel.appendChild(el("div", "report-scan-description", scan.description))
+                if (matches.isEmpty()) {
+                    panel.appendChild(el("div", "muted small", "No securities currently match this scan."))
+                } else {
+                    val chips = el("div", "report-scan-chips")
+                    for (match in matches) chips.appendChild(el("span", "report-scan-chip", match.symbol + " · " + (match.change?.let { percent(it) } ?: "N/A")))
+                    panel.appendChild(chips)
+                }
+                scanHost.appendChild(panel)
+            }
+            scanHost.appendChild(el("div", "report-note", "Scan Desk signals are computed from the app's provider-backed daily technical screener. These are screening results, not buy/sell recommendations. Missing indicators are not imputed."))
+        }
+    }
+    page7.appendChild(reportFooter(reportDate, 7))
+    report.appendChild(page7)
+
     return root
 }
 
 // ---------------- helpers ----------------
+
+fun reportBrokerRanking(title: String, flows: List<BrokerFlow>, buyers: Boolean): HTMLElement {
+    val panel = el("div", "report-broker-card")
+    panel.appendChild(el("h3", "report-section-title", title))
+    val maxAmount = flows.maxOfOrNull { if (buyers) it.buy else it.sell }?.coerceAtLeast(1.0) ?: 1.0
+    val bars = el("div", "report-sector-bars")
+    for (flow in flows) {
+        val amount = if (buyers) flow.buy else flow.sell
+        val row = el("div", "report-bar-row")
+        row.appendChild(el("span", "report-bar-name", "Broker " + flow.id + " · " + flow.name.take(16)))
+        val track = el("div", "report-bar-track")
+        val fill = el("div", "report-bar-fill " + if (buyers) "up" else "down")
+        fill.style.width = (amount / maxAmount * 100.0).roundToInt().coerceIn(2, 100).toString() + "%"
+        track.appendChild(fill)
+        row.appendChild(track)
+        row.appendChild(el("span", "report-bar-value", rupees(amount)))
+        bars.appendChild(row)
+    }
+    if (flows.isEmpty()) bars.appendChild(emptyState("No broker records", "No executed broker-side values were present in the floorsheet."))
+    panel.appendChild(bars)
+    val total = flows.sumOf { if (buyers) it.buy else it.sell }.coerceAtLeast(1.0)
+    val table = dataTable(listOf("RANK", "BROKER", "VALUE", "SHARE"), setOf(0, 2, 3))
+    for ((i, flow) in flows.withIndex()) {
+        val amount = if (buyers) flow.buy else flow.sell
+        val broker = el("div", "broker-cell")
+        broker.appendChild(el("strong", "", "Broker " + flow.id))
+        broker.appendChild(el("small", "", flow.name))
+        table.row(listOf(el("div", "mono", (i + 1).toString()), broker, el("div", "mono", rupees(amount)), el("div", "mono", percent(amount / total * 100.0))))
+    }
+    panel.appendChild(table.root.parentElement as HTMLElement)
+    return panel
+}
 
 fun reportHeader(title: String, subtitle: String, date: String): HTMLElement {
     val h = el("div", "report-header")
@@ -349,7 +458,7 @@ fun reportTableSection(title: String, rows: List<Quote>, positive: Boolean?, met
         val cells = mutableListOf<HTMLElement>()
         val symbolCell = el("div", "report-symbol-cell")
         symbolCell.appendChild(el("div", "mono", quote.symbol))
-        if (!metricHeader.isBlank()) attachStockSparkline(symbolCell, quote.symbol)
+        attachStockSparkline(symbolCell, quote.symbol)
         cells.add(symbolCell)
         cells.add(el("div", "", quote.name.take(26)))
         if (!metricHeader.isBlank()) cells.add(el("div", "mono", metricValue(quote)))
