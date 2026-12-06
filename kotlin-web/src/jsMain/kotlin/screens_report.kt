@@ -61,7 +61,7 @@ fun reportScreen(): HTMLElement {
     val report = el("div", "report-root")
     report.id = "report-root"
 
-    // A small running brand header is retained as a fallback for any overflow sheets.
+    // Per-page brand marks are the primary print identity; keep the shared header only as a screen preview.
     // Each logical report page also carries its own logo in reportHeader().
     val printHeader = el("div", "report-print-running-header")
     val printLogo = document.createElement("img") as HTMLImageElement
