@@ -74,7 +74,7 @@ fun reportScreen(): HTMLElement {
 
     // ---------------- Page 1: Market overview ----------------
     val page1 = el("div", "report-page")
-    page1.appendChild(reportHeader("NEPSE Daily Market Report", "Page 1 of 8 · Market overview", reportDate))
+    page1.appendChild(reportHeader("NEPSE Daily Market Report", "Page 1 of 9 · Market overview", reportDate))
     val coverTitle = el("div", "report-cover-title", "NEPSE Market Overview")
     page1.appendChild(coverTitle)
     page1.appendChild(el("div", "report-cover-sub", "Closing session summary, breadth and index movement"))
@@ -131,7 +131,7 @@ fun reportScreen(): HTMLElement {
 
     // ---------------- Page 2: Market movers ----------------
     val page2 = el("div", "report-page")
-    page2.appendChild(reportHeader("NEPSE Daily Market Report", "Page 2 of 8 · Gainers and losers", reportDate))
+    page2.appendChild(reportHeader("NEPSE Daily Market Report", "Page 2 of 9 · Gainers and losers", reportDate))
 
     val apiGainers = quotesOf(payload?.gainers).filter { (it.change ?: it.pct ?: 0.0) > 0.0 }.take(10)
     val apiLosers = quotesOf(payload?.losers).filter { (it.change ?: it.pct ?: 0.0) < 0.0 }.take(10)
@@ -147,7 +147,7 @@ fun reportScreen(): HTMLElement {
 
     // ---------------- Page 3: Volume and turnover ----------------
     val page3m = el("div", "report-page")
-    page3m.appendChild(reportHeader("NEPSE Daily Market Report", "Page 3 of 8 · Volume and turnover leaders", reportDate))
+    page3m.appendChild(reportHeader("NEPSE Daily Market Report", "Page 3 of 9 · Volume and turnover leaders", reportDate))
     page3m.appendChild(reportTableSection("Top 10 volume leaders", volumeRows, null, "VOLUME", { integer(it.volume) }))
     page3m.appendChild(reportTableSection("Top 10 turnover leaders", turnoverRows, null, "TURNOVER", { rupees(it.turnover) }))
     page3m.appendChild(reportFooter(reportDate, 3))
@@ -155,7 +155,7 @@ fun reportScreen(): HTMLElement {
 
     // ---------------- Page 4: Sector performance ----------------
     val page3 = el("div", "report-page")
-    page3.appendChild(reportHeader("NEPSE Daily Market Report", "Page 4 of 8 · Sector performance", reportDate))
+    page3.appendChild(reportHeader("NEPSE Daily Market Report", "Page 4 of 9 · Sector performance", reportDate))
 
     // Use the exact live sector fields consumed by the Sector Heatmap.
     // Never treat point-change as percentage-change or use a fallback key with different units.
@@ -217,7 +217,7 @@ fun reportScreen(): HTMLElement {
 
     // ---------------- Page 4: Market analysis ----------------
     val page4 = el("div", "report-page")
-    page4.appendChild(reportHeader("NEPSE Daily Market Report", "Page 5 of 8 · Market analysis", reportDate))
+    page4.appendChild(reportHeader("NEPSE Daily Market Report", "Page 5 of 9 · Market analysis", reportDate))
 
     val analysisGrid = el("div", "report-stat-grid")
     analysisGrid.appendChild(reportStat("Advance/decline", (breadth.first ?: 0).toString() + " / " + (breadth.second ?: 0).toString(), ""))
@@ -319,40 +319,57 @@ fun reportScreen(): HTMLElement {
     report.appendChild(page5)
 
 
-    // ---------------- Page 6: Broker analysis ----------------
-    val page6 = el("div", "report-page")
-    page6.appendChild(reportHeader("NEPSE Daily Market Report", "Page 7 of 8 · Broker analysis · buyers and sellers", reportDate))
-    val brokerHost = el("div", "report-broker-host")
-    brokerHost.appendChild(loadingState("Loading today's executed floorsheet for broker analysis…"))
-    page6.appendChild(brokerHost)
+    // ---------------- Page 7: Top buyers ----------------
+    val page7 = el("div", "report-page")
+    page7.appendChild(reportHeader("NEPSE Daily Market Report", "Page 7 of 9 · Broker analysis · Top buyers", reportDate))
+    val buyerHost = el("div", "report-broker-host")
+    buyerHost.appendChild(loadingState("Loading today's executed floorsheet for broker analysis…"))
+    page7.appendChild(buyerHost)
     loadFloorsheet { ok, error ->
-        brokerHost.innerHTML = ""
+        buyerHost.innerHTML = ""
         if (!ok || FloorsheetStore.rows.isEmpty()) {
-            brokerHost.appendChild(emptyState("Broker analysis unavailable", error ?: "Today's executed floorsheet is not available. No broker rankings have been fabricated."))
+            buyerHost.appendChild(emptyState("Broker analysis unavailable", error ?: "Today's executed floorsheet is not available. No broker rankings have been fabricated."))
         } else {
             val flows = brokerFlows(FloorsheetStore.rows)
             val buyers = flows.filter { it.buy > 0.0 }.sortedByDescending { it.buy }.take(10)
-            val sellers = flows.filter { it.sell > 0.0 }.sortedByDescending { it.sell }.take(10)
             val mostActive = flows.maxByOrNull { it.total }
             val stats = el("div", "report-stat-grid")
             stats.appendChild(reportStat("Floorsheet rows", integer(FloorsheetStore.rows.size.toDouble()), ""))
             stats.appendChild(reportStat("Active brokers", integer(flows.size.toDouble()), ""))
             stats.appendChild(reportStat("Top active broker", mostActive?.let { it.name + " (#" + it.id + ")" } ?: "N/A", ""))
-            brokerHost.appendChild(stats)
-            brokerHost.appendChild(reportBrokerRanking("Top 10 buyers by executed value", buyers, true))
-            brokerHost.appendChild(reportBrokerRanking("Top 10 sellers by executed value", sellers, false))
-            brokerHost.appendChild(el("div", "report-note", "Broker rankings are aggregated from today's available executed floorsheet rows. They describe recorded buy/sell-side contract value, not beneficial ownership or future intent."))
+            buyerHost.appendChild(stats)
+            buyerHost.appendChild(reportBrokerRanking("Top 10 buyers by executed value", buyers, true))
+            buyerHost.appendChild(el("div", "report-note", "Buy-side rankings aggregate recorded executed floorsheet contract value for the selected session. They do not indicate beneficial ownership or future intent."))
         }
     }
-    page6.appendChild(reportFooter(reportDate, 6))
-    report.appendChild(page6)
+    page7.appendChild(reportFooter(reportDate, 7))
+    report.appendChild(page7)
 
-    // ---------------- Page 7: Traders Zone Scan Desk ----------------
-    val page7 = el("div", "report-page")
-    page7.appendChild(reportHeader("NEPSE Daily Market Report", "Page 8 of 8 · Traders Zone · Scan Desk", reportDate))
+    // ---------------- Page 8: Top sellers ----------------
+    val page8 = el("div", "report-page")
+    page8.appendChild(reportHeader("NEPSE Daily Market Report", "Page 8 of 9 · Broker analysis · Top sellers", reportDate))
+    val sellerHost = el("div", "report-broker-host")
+    sellerHost.appendChild(loadingState("Loading today's seller-side broker totals…"))
+    page8.appendChild(sellerHost)
+    loadFloorsheet { ok, error ->
+        sellerHost.innerHTML = ""
+        if (!ok || FloorsheetStore.rows.isEmpty()) {
+            sellerHost.appendChild(emptyState("Seller analysis unavailable", error ?: "Today's executed floorsheet is not available."))
+        } else {
+            val sellers = brokerFlows(FloorsheetStore.rows).filter { it.sell > 0.0 }.sortedByDescending { it.sell }.take(10)
+            sellerHost.appendChild(reportBrokerRanking("Top 10 sellers by executed value", sellers, false))
+            sellerHost.appendChild(el("div", "report-note", "Sell-side rankings aggregate recorded executed floorsheet contract value for the selected session. A broker may appear on both buyer and seller rankings."))
+        }
+    }
+    page8.appendChild(reportFooter(reportDate, 8))
+    report.appendChild(page8)
+
+    // ---------------- Page 9: Traders Zone Scan Desk ----------------
+    val page9 = el("div", "report-page")
+    page9.appendChild(reportHeader("NEPSE Daily Market Report", "Page 9 of 9 · Traders Zone · Scan Desk", reportDate))
     val scanHost = el("div", "report-scan-host")
     scanHost.appendChild(loadingState("Running technical scans on the provider-backed NEPSE universe…"))
-    page7.appendChild(scanHost)
+    page9.appendChild(scanHost)
     loadTechnical { ok, error ->
         scanHost.innerHTML = ""
         if (!ok || TaStore.rows.isEmpty()) {
