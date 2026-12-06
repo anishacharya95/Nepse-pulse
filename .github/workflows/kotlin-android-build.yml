@@ -148,5 +148,6 @@ jobs:
             android-app/app/build/outputs/apk/debug/*.apk
             android-app/app/build/outputs/apk/release/*.apk
             android-app/app/build/outputs/bundle/release/*.aab
+            android-app/app/build/outputs/mapping/release/mapping.txt
           if-no-files-found: warn
           retention-days: 14
