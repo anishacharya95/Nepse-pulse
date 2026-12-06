@@ -1687,3 +1687,64 @@ input:focus, select:focus, textarea:focus {
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
 }
+
+
+/* -------------------------------------------------------------------------
+   NEPSE Pulse multi-page market report
+   ------------------------------------------------------------------------- */
+.report-actions{display:flex;flex-wrap:wrap;gap:9px;margin:0 0 18px}
+.report-root{width:100%;max-width:980px;margin:0 auto;display:flex;flex-direction:column;gap:22px}
+.report-page{position:relative;width:100%;min-height:980px;padding:28px 30px 64px;border:1px solid var(--border);border-radius:20px;background:linear-gradient(155deg,#101f34 0%,#091321 72%);color:#edf4ff;box-shadow:0 18px 48px rgba(0,0,0,.22);overflow:hidden;break-after:page;page-break-after:always}
+.report-page:last-child{break-after:auto;page-break-after:auto}
+.report-header{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:12px;padding-bottom:16px;border-bottom:1px solid rgba(160,185,215,.2);margin-bottom:20px}
+.report-brand{display:flex;align-items:center;gap:9px;color:#eaf4ff;font-size:12px;font-weight:850;letter-spacing:.13em;white-space:nowrap}
+.report-logo{width:38px;height:38px;object-fit:contain;border-radius:10px}
+.report-title{font-size:15px;font-weight:800;color:#f4f8ff}
+.report-subtitle{font-size:10px;color:#8da5c0;text-align:right}
+.report-date{grid-column:1/-1;font-size:10px;color:#8da5c0;text-align:right;margin-top:-6px}
+.report-cover-title{font-size:clamp(26px,4vw,42px);font-weight:850;letter-spacing:-.04em;margin:22px 0 6px;color:#f6f9ff}
+.report-cover-sub{font-size:13px;color:#9db1c9;margin-bottom:20px}
+.report-stat-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:14px 0}
+.report-stat{min-width:0;padding:13px 14px;border:1px solid rgba(148,170,202,.18);border-radius:13px;background:rgba(21,42,66,.82)}
+.report-stat-label{font-size:10px;color:#9bb0c7;text-transform:uppercase;letter-spacing:.08em;margin-bottom:8px}
+.report-stat-value{font-size:clamp(14px,2vw,20px);font-weight:800;overflow-wrap:anywhere;color:#f3f7ff}
+.report-stat-value.up,.report-sentiment.up{color:#39d6a2}.report-stat-value.down{color:#ff7185}.report-stat-value.flat{color:#91b8ef}
+.report-sentiment{padding:12px 15px;border-radius:12px;background:rgba(46,212,157,.09);border:1px solid rgba(46,212,157,.22);font-weight:750;margin:14px 0}
+.report-chart-card,.report-sr-card{padding:15px;border-radius:15px;border:1px solid rgba(148,170,202,.18);background:rgba(15,31,50,.9);margin:14px 0}
+.report-chart-host{min-height:190px}
+.report-range{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:14px 0}
+.report-range>*{padding:10px;border-radius:10px;background:rgba(21,42,66,.8)}
+.report-section{margin:15px 0 20px}
+.report-section-title{font-size:15px;font-weight:800;margin:0 0 10px;color:#eaf2ff}
+.report-symbol-cell{display:flex;flex-direction:column;align-items:flex-start;gap:3px;min-width:0}
+.report-symbol-cell .mini-spark{margin-left:0;width:82px;height:24px}
+.report-symbol-cell .mini-spark svg{width:100%;height:100%}
+.report-table{width:100%;overflow-x:auto}
+.report-sector-bars{display:flex;flex-direction:column;gap:9px;margin-top:12px}
+.report-bar-row{display:grid;grid-template-columns:minmax(80px,1fr) 2fr auto;align-items:center;gap:10px;font-size:11px}
+.report-bar-name{color:#c4d3e5;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.report-bar-track{height:9px;background:rgba(148,170,202,.16);border-radius:20px;overflow:hidden}
+.report-bar-fill{height:100%;border-radius:20px}.report-bar-fill.up{background:#2ed49d}.report-bar-fill.down{background:#ff647b}
+.report-bar-value{font-family:var(--font-mono);font-size:10px}
+.report-notes{padding-left:20px;color:#c2d1e4;line-height:1.65;font-size:12px}
+.report-note{padding:12px 14px;border-radius:12px;background:rgba(83,145,220,.09);border:1px solid rgba(83,145,220,.2);color:#a9bfd9;font-size:11px;margin:12px 0}
+.report-sr{margin:14px 0}
+.report-news{display:flex;flex-direction:column;gap:10px}
+.report-news-item{padding:13px;border-radius:12px;background:rgba(21,42,66,.78);border:1px solid rgba(148,170,202,.16)}
+.report-news-title{font-weight:750;font-size:13px;color:#eef5ff}.report-news-detail{font-size:11px;color:#b2c3d8;line-height:1.5;margin-top:5px}.report-news-meta{font-size:10px;color:#829bb8;margin-top:7px}
+.report-conclusion{padding:17px;border-radius:15px;background:linear-gradient(140deg,rgba(46,212,157,.11),rgba(77,135,216,.08));border:1px solid rgba(148,170,202,.2);margin-top:18px}
+.report-conclusion h3{margin:0 0 9px;font-size:17px}.report-conclusion p{font-size:12px;line-height:1.65;color:#d1deed}
+.report-footer{position:absolute;left:30px;right:30px;bottom:20px;display:flex;justify-content:space-between;border-top:1px solid rgba(148,170,202,.18);padding-top:10px;color:#8197b2;font-size:10px}
+@media(max-width:620px){.report-page{padding:20px 15px 58px;border-radius:14px;min-height:0}.report-header{grid-template-columns:auto 1fr;gap:8px}.report-title{font-size:13px}.report-subtitle{grid-column:1/-1;text-align:left}.report-date{margin:0}.report-stat-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.report-stat{padding:10px}.report-range{grid-template-columns:1fr}.report-footer{left:15px;right:15px}.report-bar-row{grid-template-columns:minmax(65px,1fr) 1.4fr auto}.report-page .data-table{min-width:600px}}
+@media print{
+ @page{size:A4 portrait;margin:10mm}
+ html,body{background:#fff!important;color:#111!important;padding:0!important;margin:0!important;-webkit-print-color-adjust:exact!important;print-color-adjust:exact!important}
+ .sidebar,.topbar,.bottom-nav,.page-head,.report-actions,.toast-host,.ad-container{display:none!important}
+ .app-shell,.main,.view,.screen,.screen-body{display:block!important;width:100%!important;max-width:none!important;min-width:0!important;margin:0!important;padding:0!important;overflow:visible!important}
+ .report-root{display:block!important;width:100%!important;max-width:none!important;margin:0!important;gap:0!important}
+ .report-page{width:100%!important;min-height:270mm!important;height:auto!important;margin:0!important;padding:8mm 7mm 16mm!important;border:0!important;border-radius:0!important;box-shadow:none!important;overflow:visible!important;break-after:page!important;page-break-after:always!important}
+ .report-page:last-child{break-after:auto!important;page-break-after:auto!important}
+ .report-page,.report-chart-card,.report-stat,.report-news-item,.report-conclusion{-webkit-print-color-adjust:exact!important;print-color-adjust:exact!important}
+ .report-footer{left:7mm!important;right:7mm!important;bottom:5mm!important}
+ .report-section,.report-chart-card,.report-sr-card,.report-stat-grid,.report-conclusion{break-inside:avoid!important;page-break-inside:avoid!important}
+}
