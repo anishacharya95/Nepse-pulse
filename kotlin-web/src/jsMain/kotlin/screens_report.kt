@@ -168,8 +168,10 @@ fun reportScreen(): HTMLElement {
     val sectorDown = sectors.count { (num(pick(it, "changePercent")) ?: 0.0) < 0.0 }
     val sectorFlat = sectors.count { (num(pick(it, "changePercent")) ?: 0.0) == 0.0 }
     val sectorGrid = el("div", "report-stat-grid")
-    sectorGrid.appendChild(reportStat("Strongest sector", strongest?.let { text(pick(it, "sector", "name")) ?: "—" } ?: "N/A", "up"))
-    sectorGrid.appendChild(reportStat("Weakest sector", weakest?.let { text(pick(it, "sector", "name")) ?: "—" } ?: "N/A", "down"))
+    val strongestName = if (strongest != null) text(pick(strongest, "sector", "name")) ?: "—" else "N/A"
+    val weakestName = if (weakest != null) text(pick(weakest, "sector", "name")) ?: "—" else "N/A"
+    sectorGrid.appendChild(reportStat("Strongest sector", strongestName, "up"))
+    sectorGrid.appendChild(reportStat("Weakest sector", weakestName, "down"))
     sectorGrid.appendChild(reportStat("Sectors tracked", integer(sectors.size.toDouble()), ""))
     sectorGrid.appendChild(reportStat("Sector breadth", "$sectorUp up · $sectorDown down · $sectorFlat flat", ""))
     page3.appendChild(sectorGrid)
