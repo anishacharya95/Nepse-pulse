@@ -1797,3 +1797,21 @@ input:focus, select:focus, textarea:focus {
  .report-page canvas,.report-page svg{max-width:100%!important}
  .report-actions,.sidebar,.topbar,.bottom-nav,.page-head,.toast-host,.ad-container{display:none!important}
 }
+
+
+/* Dedicated three-month NEPSE OHLC charts in the printable technical report. */
+.report-technical-chart-card{margin:9px 0!important;padding:10px!important;break-inside:avoid!important;page-break-inside:avoid!important}
+.report-kchart-host{display:block;width:100%;min-width:0;overflow:hidden}
+.report-kchart-host .chart{width:100%;min-width:0}
+.report-kchart-host .kchart-canvas{display:block;width:100%!important;max-width:100%!important}
+.report-kchart-host .kchart-legend{font-size:9px}
+.report-kchart-host .kchart-ohlc{font-size:8px;gap:6px}
+@media print{
+ .report-technical-chart-card{margin:5px 0!important;padding:6px!important;break-inside:avoid!important;page-break-inside:avoid!important}
+ .report-kchart-host{overflow:visible!important}
+ .report-kchart-host .chart{width:100%!important;overflow:visible!important}
+ .report-kchart-host .kchart-canvas{width:100%!important;max-width:100%!important}
+ .report-kchart-host .kchart-legend{font-size:7px!important;padding:2px!important}
+ .report-kchart-host .kchart-ohlc{font-size:7px!important;padding:2px!important}
+ .report-kchart-host .kchart-note{font-size:7px!important}
+}
