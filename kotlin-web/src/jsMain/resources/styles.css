@@ -1827,6 +1827,13 @@ input:focus, select:focus, textarea:focus {
  .report-page{padding-top:6mm!important;overflow:visible!important;min-height:0!important;height:auto!important;max-height:none!important;break-inside:auto!important;page-break-inside:auto!important}
  .report-page .report-header .report-brand{display:flex!important;visibility:visible!important;opacity:1!important}
  .report-section,.report-chart-card,.report-sr-card,.report-broker-card,.report-scan-panel,.report-conclusion,.report-news-item{break-inside:auto!important;page-break-inside:auto!important}
+ /* Keep data units intact while allowing long sections and tables to flow. */
+ .report-chart-card,.report-sr-card,.report-broker-card,.report-scan-panel,.report-conclusion,.report-news-item,.report-stat{break-inside:avoid!important;page-break-inside:avoid!important}
+ .report-section{break-inside:auto!important;page-break-inside:auto!important}
+ .report-page table,.report-page .data-table{width:100%!important;max-width:100%!important;border-collapse:collapse!important;table-layout:auto!important}
+ .report-page tr,.report-page th,.report-page td{break-inside:avoid!important;page-break-inside:avoid!important}
+ .report-page .report-table{overflow:visible!important;max-width:100%!important}
+ .report-page{orphans:3;widows:3}
  .report-page .report-header{break-inside:avoid!important;page-break-inside:avoid!important}
  .report-page .report-logo{display:block!important;visibility:visible!important;opacity:1!important;width:9mm!important;height:9mm!important;min-width:9mm!important;min-height:9mm!important;object-fit:contain!important}
  .report-page img{max-width:100%!important}
