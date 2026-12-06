@@ -9,8 +9,10 @@ import kotlin.math.max
 import kotlin.math.roundToInt
 
 var reportRefreshPending: Boolean = true
+var reportPendingLoads: Int = 0
 
 fun reportScreen(): HTMLElement {
+    reportPendingLoads = 0
     val root = el("div", "screen")
     root.appendChild(pageHead(
         "NEPSE PULSE",
@@ -59,8 +61,8 @@ fun reportScreen(): HTMLElement {
     val report = el("div", "report-root")
     report.id = "report-root"
 
-    // A fixed print header repeats on every physical PDF sheet, including continuation sheets.
-    // The print wait below includes this running logo as well as page-level logos.
+    // A small running brand header is retained as a fallback for any overflow sheets.
+    // Each logical report page also carries its own logo in reportHeader().
     val printHeader = el("div", "report-print-running-header")
     val printLogo = document.createElement("img") as HTMLImageElement
     printLogo.src = "nepse-pulse-exact-icon.png"
@@ -119,17 +121,21 @@ fun reportScreen(): HTMLElement {
     chartHost.appendChild(skeleton(180))
     chartCard.appendChild(chartHost)
     page1.appendChild(chartCard)
+    reportPendingLoads += 1
     loadIntraday(onData = { bars ->
+        reportPendingLoads = (reportPendingLoads - 1).coerceAtLeast(0)
         chartHost.innerHTML = ""
         chartHost.appendChild(areaChart(bars, 220, intraday = true, trendChange = change ?: pct))
     }, onError = {
         // Some sessions do not publish intraday snapshots. Fall back to the
         // same verified daily NEPSE index history used by the chart screen.
         loadHistory("INDEX:58", countback = 60, onData = { bars ->
+            reportPendingLoads = (reportPendingLoads - 1).coerceAtLeast(0)
             chartHost.innerHTML = ""
             chartHost.appendChild(areaChart(bars, 220, intraday = false, trendChange = change ?: pct))
             chartCard.querySelector(".card-head p")?.let { it.textContent = "Daily index history · intraday feed unavailable" }
         }, onError = {
+            reportPendingLoads = (reportPendingLoads - 1).coerceAtLeast(0)
             chartHost.innerHTML = ""
             chartHost.appendChild(emptyState("Index chart unavailable", "Neither intraday nor daily NEPSE index history is currently available."))
         })
@@ -254,7 +260,9 @@ fun reportScreen(): HTMLElement {
     // Support/resistance from real history
     // Index id 58 is the NEPSE index history endpoint used elsewhere in the app.
     // "INDEX:NEPSE" was resolving to index=NEPSE and returned no technical data.
+    reportPendingLoads += 1
     loadHistory("INDEX:58", countback = 260, onData = { bars ->
+        reportPendingLoads = (reportPendingLoads - 1).coerceAtLeast(0)
         srHost.innerHTML = ""
         if (bars.size >= 20) {
             val analysis = analyzeBars(bars)
@@ -281,6 +289,7 @@ fun reportScreen(): HTMLElement {
             srHost.appendChild(emptyState("Historical data unavailable", "Technical indicators require at least 20 verified daily index candles."))
         }
     }, onError = {
+        reportPendingLoads = (reportPendingLoads - 1).coerceAtLeast(0)
         srHost.innerHTML = ""
         srHost.appendChild(emptyState("Historical data unavailable", "The NEPSE history service did not return daily candles."))
     })
@@ -307,7 +316,9 @@ fun reportScreen(): HTMLElement {
     page10.appendChild(indicatorChartCard)
     val technicalSource = el("div", "report-note", "Loading verified three-month NEPSE daily OHLC history…")
     page10.appendChild(technicalSource)
+    reportPendingLoads += 1
     loadHistory("INDEX:58", countback = 75, onData = { history ->
+        reportPendingLoads = (reportPendingLoads - 1).coerceAtLeast(0)
         val threeMonths = normalizeBars(history).takeLast(65)
         if (threeMonths.size < 20) {
             technicalSource.textContent = "The NEPSE history feed returned fewer than 20 daily candles. Charts are omitted rather than filled with estimated values."
@@ -329,6 +340,7 @@ fun reportScreen(): HTMLElement {
             indicatorChart.setData(threeMonths)
         }
     }, onError = { message ->
+        reportPendingLoads = (reportPendingLoads - 1).coerceAtLeast(0)
         technicalSource.textContent = "Three-month NEPSE OHLC history unavailable: " + message
         cleanChartHost.appendChild(emptyState("NEPSE OHLC unavailable", "The index history service did not return daily candles."))
         indicatorChartHost.appendChild(emptyState("NEPSE indicators unavailable", "MACD and RSI require verified daily candles."))
@@ -344,11 +356,13 @@ fun reportScreen(): HTMLElement {
     val newsHost = el("div", "report-news")
     newsHost.appendChild(skeleton(80))
     page5.appendChild(newsHost)
+    reportPendingLoads += 1
     loadFeed(listOf(
         "/api/production/announcements" to "Announcements",
         "/api/production/notices" to "Notices",
         "/api/news?limit=12" to "Market news"
     )) { items, errors ->
+        reportPendingLoads = (reportPendingLoads - 1).coerceAtLeast(0)
         newsHost.innerHTML = ""
         if (items.isEmpty()) {
             newsHost.appendChild(emptyState("Notices and market news unavailable", if (errors.isEmpty()) "The provider returned no announcements for this session." else errors.first()))
@@ -384,7 +398,9 @@ fun reportScreen(): HTMLElement {
     val buyerHost = el("div", "report-broker-host")
     buyerHost.appendChild(loadingState("Loading today's executed floorsheet for broker analysis…"))
     page7.appendChild(buyerHost)
+    reportPendingLoads += 1
     loadFloorsheet { ok, error ->
+        reportPendingLoads = (reportPendingLoads - 1).coerceAtLeast(0)
         buyerHost.innerHTML = ""
         if (!ok || FloorsheetStore.rows.isEmpty()) {
             buyerHost.appendChild(emptyState("Broker analysis unavailable", error ?: "Today's executed floorsheet is not available. No broker rankings have been fabricated."))
@@ -410,7 +426,9 @@ fun reportScreen(): HTMLElement {
     val sellerHost = el("div", "report-broker-host")
     sellerHost.appendChild(loadingState("Loading today's seller-side broker totals…"))
     page8.appendChild(sellerHost)
+    reportPendingLoads += 1
     loadFloorsheet { ok, error ->
+        reportPendingLoads = (reportPendingLoads - 1).coerceAtLeast(0)
         sellerHost.innerHTML = ""
         if (!ok || FloorsheetStore.rows.isEmpty()) {
             sellerHost.appendChild(emptyState("Seller analysis unavailable", error ?: "Today's executed floorsheet is not available."))
@@ -429,7 +447,9 @@ fun reportScreen(): HTMLElement {
     val scanHost = el("div", "report-scan-host")
     scanHost.appendChild(loadingState("Running technical scans on the provider-backed NEPSE universe…"))
     page9.appendChild(scanHost)
+    reportPendingLoads += 1
     loadTechnical { ok, error ->
+        reportPendingLoads = (reportPendingLoads - 1).coerceAtLeast(0)
         scanHost.innerHTML = ""
         if (!ok || TaStore.rows.isEmpty()) {
             scanHost.appendChild(emptyState("Traders Zone Scan Desk unavailable", error ?: TaStore.error ?: "Verified technical scan data is unavailable."))
@@ -584,7 +604,7 @@ fun printReportPdf() {
             val image = images.item(i) as? HTMLImageElement ?: continue
             if (!image.complete || image.naturalWidth <= 0) logosReady = false
         }
-        if ((!logosReady || SparklineCache.loading.isNotEmpty()) && attempts < 32) {
+        if ((!logosReady || SparklineCache.loading.isNotEmpty() || reportPendingLoads > 0) && attempts < 120) {
             attempts += 1
             window.asDynamic().setTimeout({ printWhenReady() }, 250)
             return
