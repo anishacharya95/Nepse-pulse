@@ -32,13 +32,14 @@ fun reportScreen(): HTMLElement {
                 }
             } else {
                 body.innerHTML = ""
-                body.appendChild(errorState(
-                    "Could not load the market report: " + (error ?: "Market data is unavailable."),
-                    {
-                        reportRefreshPending = true
-                        render()
-                    }
+                body.appendChild(emptyState(
+                    "Could not load the market report",
+                    error ?: "Market data is unavailable. Check your connection and retry."
                 ))
+                body.appendChild(actionButton("Retry market data", "primary", "refresh") {
+                    reportRefreshPending = true
+                    render()
+                })
             }
         }
         return root
@@ -405,11 +406,11 @@ fun captureNodePng(node: HTMLElement, filename: String) {
     val height = max(1, node.scrollHeight)
     val styleText = StringBuilder()
     val sheets = document.asDynamic().styleSheets
-    val sheetCount = (sheets?.length as? Int) ?: 0
+    val sheetCount = num(sheets.length)?.toInt() ?: 0
     for (sheetIndex in 0 until sheetCount) {
         try {
             val rules = sheets[sheetIndex].cssRules
-            val ruleCount = (rules?.length as? Int) ?: 0
+            val ruleCount = num(rules.length)?.toInt() ?: 0
             for (ruleIndex in 0 until ruleCount) {
                 styleText.append(rules[ruleIndex].cssText.toString()).append("\n")
             }
