@@ -8,6 +8,8 @@ import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.roundToInt
 
+var reportRefreshPending: Boolean = true
+
 fun reportScreen(): HTMLElement {
     val root = el("div", "screen")
     root.appendChild(pageHead(
@@ -18,8 +20,32 @@ fun reportScreen(): HTMLElement {
     val body = el("div", "screen-body")
     root.appendChild(body)
 
+    // Always refresh the backend market snapshot before composing a report.
+    // This prevents the report route from rendering an empty/stale Ctx.market.
+    if (reportRefreshPending) {
+        reportRefreshPending = false
+        body.appendChild(loadingState("Loading verified NEPSE market data…"))
+        loadMarket(true) { ok, error ->
+            if (ok) {
+                loadSectors {
+                    if (currentRoute == "daily-report" || currentRoute == "report") render()
+                }
+            } else {
+                body.innerHTML = ""
+                body.appendChild(errorState(
+                    "Could not load the market report: " + (error ?: "Market data is unavailable."),
+                    {
+                        reportRefreshPending = true
+                        render()
+                    }
+                ))
+            }
+        }
+        return root
+    }
+
     val actions = el("div", "report-actions")
-    val pdfBtn = actionButton("Download PDF", "primary", "download") { window.asDynamic().print() }
+    val pdfBtn = actionButton("Download PDF", "primary", "download") { printReportPdf() }
     val pngBtn = actionButton("Download PNG", "secondary", "download") { downloadReportPng() }
     val shareBtn = actionButton("Share report", "secondary", "external") { shareReport() }
     val previewBtn = actionButton("Preview report", "ghost", "chart") {
@@ -80,10 +106,18 @@ fun reportScreen(): HTMLElement {
     page1.appendChild(chartCard)
     loadIntraday(onData = { bars ->
         chartHost.innerHTML = ""
-        chartHost.appendChild(areaChart(bars, 200, intraday = true, trendChange = change ?: pct))
+        chartHost.appendChild(areaChart(bars, 220, intraday = true, trendChange = change ?: pct))
     }, onError = {
-        chartHost.innerHTML = ""
-        chartHost.appendChild(emptyState("Intraday chart unavailable", "The index snapshot series has no intraday points yet."))
+        // Some sessions do not publish intraday snapshots. Fall back to the
+        // same verified daily NEPSE index history used by the chart screen.
+        loadHistory("INDEX:58", countback = 60, onData = { bars ->
+            chartHost.innerHTML = ""
+            chartHost.appendChild(areaChart(bars, 220, intraday = false, trendChange = change ?: pct))
+            chartCard.querySelector(".card-head p")?.let { it.textContent = "Daily index history · intraday feed unavailable" }
+        }, onError = {
+            chartHost.innerHTML = ""
+            chartHost.appendChild(emptyState("Index chart unavailable", "Neither intraday nor daily NEPSE index history is currently available."))
+        })
     })
 
     val range = el("div", "report-range")
@@ -185,27 +219,37 @@ fun reportScreen(): HTMLElement {
     page4.appendChild(analysisNotes)
 
     // Support/resistance from real history
-    loadHistory("INDEX:NEPSE", countback = 120, onData = { bars ->
+    // Index id 58 is the NEPSE index history endpoint used elsewhere in the app.
+    // "INDEX:NEPSE" was resolving to index=NEPSE and returned no technical data.
+    loadHistory("INDEX:58", countback = 260, onData = { bars ->
         srHost.innerHTML = ""
         if (bars.size >= 20) {
-            val recent = bars.takeLast(20)
-            val support = recent.minByOrNull { it.low }?.low ?: 0.0
-            val resistance = recent.maxByOrNull { it.high }?.high ?: 0.0
-            val volatility = stdDev(recent.map { it.close })
-            val rsiValue = rsi(bars, 14)
+            val analysis = analyzeBars(bars)
+            val macdData = macdSeries(closesOf(bars))
+            val macdValue = macdData.macd.lastOrNull()
+            val macdSignal = macdData.signal.lastOrNull()
             val srCard = card("report-sr-card")
-            srCard.appendChild(cardHead("Support & resistance (estimate)", "Derived from the last 20 daily candles"))
+            srCard.appendChild(cardHead("NEPSE technical indicators", "Calculated from verified daily index candles"))
             val g = el("div", "report-stat-grid")
-            g.appendChild(reportStat("Support", price(support), "down"))
-            g.appendChild(reportStat("Resistance", price(resistance), "up"))
-            g.appendChild(reportStat("Volatility (σ)", price(volatility), ""))
-            g.appendChild(reportStat("RSI (14)", rsiValue?.let { fixed(it, 1) } ?: "—", ""))
+            g.appendChild(reportStat("Trend", analysis.trend, ""))
+            g.appendChild(reportStat("RSI (14)", analysis.rsi?.let { fixed(it, 1) } ?: "N/A", ""))
+            g.appendChild(reportStat("SMA 20", price(analysis.sma20), ""))
+            g.appendChild(reportStat("SMA 50", price(analysis.sma50), ""))
+            g.appendChild(reportStat("SMA 200", price(analysis.sma200), ""))
+            g.appendChild(reportStat("MACD / Signal", if (macdValue != null && macdSignal != null) fixed(macdValue, 2) + " / " + fixed(macdSignal, 2) else "N/A", ""))
+            g.appendChild(reportStat("Support (est.)", price(analysis.support), "down"))
+            g.appendChild(reportStat("Resistance (est.)", price(analysis.resistance), "up"))
+            g.appendChild(reportStat("52-week high", price(analysis.high52), ""))
+            g.appendChild(reportStat("52-week low", price(analysis.low52), ""))
             srCard.appendChild(g)
             srHost.appendChild(srCard)
-            val interp = el("p", "muted small", "Bullish interpretation: " + if ((pct ?: 0.0) >= 0 && (ratio ?: 0.0) >= 1.0) "positive breadth supports the session close." else "mixed signals; treat estimates as analytical, not guaranteed.")
-            srHost.appendChild(interp)
+            val historyChart = card("report-chart-card")
+            historyChart.appendChild(cardHead("NEPSE technical trend", "Daily historical closes"))
+            historyChart.appendChild(areaChart(bars, 220, intraday = false, trendChange = analysis.changePct))
+            srHost.appendChild(historyChart)
+            srHost.appendChild(el("p", "muted small", "Support and resistance are analytical estimates. RSI, moving averages and MACD describe historical price action; they are not guaranteed forecasts."))
         } else {
-            srHost.appendChild(emptyState("Historical data unavailable", "Support and resistance require at least 20 daily candles."))
+            srHost.appendChild(emptyState("Historical data unavailable", "Technical indicators require at least 20 verified daily index candles."))
         }
     }, onError = {
         srHost.innerHTML = ""
@@ -263,7 +307,16 @@ fun reportScreen(): HTMLElement {
 
 fun reportHeader(title: String, subtitle: String, date: String): HTMLElement {
     val h = el("div", "report-header")
-    h.appendChild(el("div", "report-brand", "NEPSE PULSE"))
+    val brand = el("div", "report-brand")
+    val logo = document.createElement("img") as HTMLImageElement
+    logo.src = "nepse-pulse-exact-icon.png"
+    logo.alt = "NEPSE Pulse app logo"
+    logo.width = 38
+    logo.height = 38
+    logo.className = "report-logo"
+    brand.appendChild(logo)
+    brand.appendChild(el("span", "", "NEPSE PULSE"))
+    h.appendChild(brand)
     h.appendChild(el("div", "report-title", title))
     h.appendChild(el("div", "report-subtitle", subtitle))
     h.appendChild(el("div", "report-date", "Report date: " + date))
@@ -293,7 +346,10 @@ fun reportTableSection(title: String, rows: List<Quote>, positive: Boolean?, met
     for (quote in rows) {
         val tone = if (positive == true) "up" else if (positive == false) "down" else quote.tone
         val cells = mutableListOf<HTMLElement>()
-        cells.add(el("div", "mono", quote.symbol))
+        val symbolCell = el("div", "report-symbol-cell")
+        symbolCell.appendChild(el("div", "mono", quote.symbol))
+        if (!metricHeader.isBlank()) attachStockSparkline(symbolCell, quote.symbol)
+        cells.add(symbolCell)
         cells.add(el("div", "", quote.name.take(26)))
         if (!metricHeader.isBlank()) cells.add(el("div", "mono", metricValue(quote)))
         cells.add(el("div", "mono", price(quote.ltp)))
@@ -323,6 +379,19 @@ fun stdDev(values: List<Double>): Double {
     return kotlin.math.sqrt(variance)
 }
 
+fun printReportPdf() {
+    val native = window.asDynamic().NP_NATIVE_APP
+    try {
+        if (native != null && native != undefined && native.printReportPdf != null) {
+            native.printReportPdf()
+        } else {
+            window.asDynamic().print()
+        }
+    } catch (_: Throwable) {
+        window.asDynamic().print()
+    }
+}
+
 fun downloadReportPng() {
     val pages = document.querySelectorAll(".report-page")
     for (i in 0 until pages.length) {
@@ -334,7 +403,21 @@ fun downloadReportPng() {
 fun captureNodePng(node: HTMLElement, filename: String) {
     val width = max(1, node.scrollWidth)
     val height = max(1, node.scrollHeight)
-    val styles = ""
+    val styleText = StringBuilder()
+    val sheets = document.asDynamic().styleSheets
+    val sheetCount = (sheets?.length as? Int) ?: 0
+    for (sheetIndex in 0 until sheetCount) {
+        try {
+            val rules = sheets[sheetIndex].cssRules
+            val ruleCount = (rules?.length as? Int) ?: 0
+            for (ruleIndex in 0 until ruleCount) {
+                styleText.append(rules[ruleIndex].cssText.toString()).append("\n")
+            }
+        } catch (_: Throwable) {
+            // Cross-origin stylesheets are skipped; the local app stylesheet is embedded.
+        }
+    }
+    val styles = styleText.toString()
     val svg = "<svg xmlns='http://www.w3.org/2000/svg' width='" + width + "' height='" + height + "'>" +
         "<foreignObject width='100%' height='100%'>" +
         "<div xmlns='http://www.w3.org/1999/xhtml'><style>" + styles + "</style>" + node.outerHTML + "</div>" +
@@ -351,10 +434,16 @@ fun captureNodePng(node: HTMLElement, filename: String) {
         ctx.drawImage(img, 0.0, 0.0)
         js("URL.revokeObjectURL(url)")
         val dataUrl = canvas.toDataURL("image/png")
-        val a = document.createElement("a") as HTMLAnchorElement
-        a.href = dataUrl
-        a.download = filename
-        a.click()
+        val native = window.asDynamic().NP_NATIVE_APP
+        if (native != null && native != undefined && native.saveBase64File != null) {
+            native.saveBase64File(filename, "image/png", dataUrl.substringAfter(","))
+            toast("Saving " + filename + " to Downloads…", "info")
+        } else {
+            val a = document.createElement("a") as HTMLAnchorElement
+            a.href = dataUrl
+            a.download = filename
+            a.click()
+        }
     }
     img.src = url
 }
