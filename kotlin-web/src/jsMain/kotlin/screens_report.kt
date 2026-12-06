@@ -513,16 +513,34 @@ fun stdDev(values: List<Double>): Double {
 }
 
 fun printReportPdf() {
-    val native = window.asDynamic().NP_NATIVE_APP
-    try {
-        if (native != null && native != undefined && native.printReportPdf != null) {
-            native.printReportPdf()
-        } else {
+    // Android WebView can start printing before the local logo or sparkline
+    // requests finish. Wait briefly for report assets so every printed page
+    // has its brand mark and available real-history mini charts.
+    var attempts = 0
+    fun printWhenReady() {
+        val images = document.querySelectorAll(".report-logo")
+        var logosReady = true
+        for (i in 0 until images.length) {
+            val image = images.item(i) as? HTMLImageElement ?: continue
+            if (!image.complete || image.naturalWidth <= 0) logosReady = false
+        }
+        if ((!logosReady || SparklineCache.loading.isNotEmpty()) && attempts < 32) {
+            attempts += 1
+            window.asDynamic().setTimeout({ printWhenReady() }, 250)
+            return
+        }
+        val native = window.asDynamic().NP_NATIVE_APP
+        try {
+            if (native != null && native != undefined && native.printReportPdf != null) {
+                native.printReportPdf()
+            } else {
+                window.asDynamic().print()
+            }
+        } catch (_: Throwable) {
             window.asDynamic().print()
         }
-    } catch (_: Throwable) {
-        window.asDynamic().print()
     }
+    printWhenReady()
 }
 
 fun downloadReportPng() {
