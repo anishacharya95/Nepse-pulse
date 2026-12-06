@@ -1815,3 +1815,17 @@ input:focus, select:focus, textarea:focus {
  .report-kchart-host .kchart-ohlc{font-size:7px!important;padding:2px!important}
  .report-kchart-host .kchart-note{font-size:7px!important}
 }
+
+
+/* Repeating print chrome: Chromium repeats fixed elements on every PDF sheet. */
+.report-print-running-header{display:none}
+@media print{
+ .report-print-running-header{display:flex!important;position:fixed!important;top:0!important;left:0!important;right:0!important;height:13mm!important;align-items:center!important;gap:8px!important;padding:0 2mm 3mm!important;background:#071321!important;color:#f3f7ff!important;border-bottom:1px solid #29415e!important;z-index:99999!important;-webkit-print-color-adjust:exact!important;print-color-adjust:exact!important}
+ .report-print-logo{display:block!important;width:9mm!important;height:9mm!important;object-fit:contain!important;flex:0 0 9mm!important}
+ .report-print-brand{font-size:10pt!important;font-weight:850!important;letter-spacing:.12em!important;color:#f3f7ff!important}
+ .report-print-label{margin-left:auto!important;font-size:7pt!important;letter-spacing:.12em!important;color:#9db4cf!important}
+ .report-page{padding-top:21mm!important;overflow:visible!important;min-height:0!important;height:auto!important;max-height:none!important;break-inside:auto!important;page-break-inside:auto!important}
+ .report-page .report-header .report-brand{display:none!important}
+ .report-section,.report-chart-card,.report-sr-card,.report-broker-card,.report-scan-panel,.report-conclusion,.report-news-item{break-inside:avoid!important;page-break-inside:avoid!important}
+ .report-page img{max-width:100%!important}
+}
