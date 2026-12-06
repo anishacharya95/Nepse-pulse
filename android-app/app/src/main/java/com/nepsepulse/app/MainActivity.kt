@@ -3,10 +3,17 @@ package com.nepsepulse.app
 import android.Manifest
 import android.app.Activity
 import android.content.Intent
+import android.content.ContentValues
 import android.content.pm.PackageManager
 import android.net.Uri
+import android.provider.MediaStore
+import android.widget.Toast
+import android.print.PrintAttributes
+import android.print.PrintManager
 import android.os.Build
 import android.os.Bundle
+import android.os.Environment
+import android.util.Base64
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
@@ -63,6 +70,8 @@ class MainActivity : Activity() {
     // A deep link can launch a cold process before the WebView has loaded the
     // Kotlin app, so it is queued until onPageFinished.
     private var pendingDeepLink: String? = null
+    private var pendingReportBytes: ByteArray? = null
+    private var pendingReportName: String = "nepse-pulse-report"
 
     // Load the compiled Kotlin/JS app packaged into android_asset/www by CI.
     private val homeUrl = "https://anishacharya95.github.io/Nepse-pulse/"
@@ -92,6 +101,17 @@ class MainActivity : Activity() {
                 requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 7301)
             }
             return "requested"
+        }
+
+        @JavascriptInterface
+        fun saveBase64File(filename: String, mimeType: String, base64: String) {
+            if (filename.isBlank() || base64.isBlank()) return
+            runOnUiThread { saveReportFile(filename, mimeType.ifBlank { "application/octet-stream" }, base64) }
+        }
+
+        @JavascriptInterface
+        fun printReportPdf() {
+            runOnUiThread { printReportPdfNative() }
         }
 
         @JavascriptInterface
@@ -457,6 +477,97 @@ class MainActivity : Activity() {
         }
     }
 
+
+    // ---- daily market report exports ----
+
+    private fun saveReportFile(filename: String, mimeType: String, encoded: String) {
+        val bytes = try {
+            Base64.decode(encoded, Base64.DEFAULT)
+        } catch (error: IllegalArgumentException) {
+            Toast.makeText(this, "Could not decode the report image.", Toast.LENGTH_LONG).show()
+            return
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val values = ContentValues().apply {
+                put(MediaStore.Downloads.DISPLAY_NAME, filename)
+                put(MediaStore.Downloads.MIME_TYPE, mimeType)
+                put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/NEPSE Pulse")
+                put(MediaStore.Downloads.IS_PENDING, 1)
+            }
+            val uri = try {
+                contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+            } catch (error: Exception) {
+                Log.e(TAG, "Unable to create report download", error)
+                null
+            }
+            if (uri == null) {
+                Toast.makeText(this, "Could not create the report file.", Toast.LENGTH_LONG).show()
+                return
+            }
+            try {
+                contentResolver.openOutputStream(uri)?.use { output -> output.write(bytes) }
+                    ?: throw IllegalStateException("Could not open the report file")
+                val ready = ContentValues().apply { put(MediaStore.Downloads.IS_PENDING, 0) }
+                contentResolver.update(uri, ready, null, null)
+                Toast.makeText(this, "Saved to Downloads/NEPSE Pulse: " + filename, Toast.LENGTH_LONG).show()
+            } catch (error: Exception) {
+                contentResolver.delete(uri, null, null)
+                Log.e(TAG, "Unable to write report download", error)
+                Toast.makeText(this, "Report download failed: " + (error.message ?: "storage error"), Toast.LENGTH_LONG).show()
+            }
+        } else {
+            pendingReportBytes = bytes
+            pendingReportName = filename
+            val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+                addCategory(Intent.CATEGORY_OPENABLE)
+                type = mimeType
+                putExtra(Intent.EXTRA_TITLE, filename)
+            }
+            try {
+                startActivityForResult(intent, REPORT_SAVE_REQUEST)
+            } catch (error: Exception) {
+                pendingReportBytes = null
+                Toast.makeText(this, "No file manager is available to save the report.", Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+
+    private fun printReportPdfNative() {
+        try {
+            val manager = getSystemService(PRINT_SERVICE) as? PrintManager
+                ?: throw IllegalStateException("Android print service is unavailable")
+            val adapter = webView.createPrintDocumentAdapter("NEPSE Pulse Daily Market Report")
+            val attributes = PrintAttributes.Builder()
+                .setMediaSize(PrintAttributes.MediaSize.ISO_A4)
+                .setResolution(PrintAttributes.Resolution("nepse_pulse", "NEPSE Pulse", 300, 300))
+                .setMinMargins(PrintAttributes.Margins.NO_MARGINS)
+                .setColorMode(PrintAttributes.COLOR_MODE_COLOR)
+                .build()
+            manager.print("NEPSE Pulse Daily Market Report", adapter, attributes)
+        } catch (error: Exception) {
+            Log.e(TAG, "Unable to start report PDF export", error)
+            Toast.makeText(this, "PDF export could not start: " + (error.message ?: "print service unavailable"), Toast.LENGTH_LONG).show()
+        }
+    }
+
+    @Deprecated("Deprecated in Android API")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != REPORT_SAVE_REQUEST) return
+        val bytes = pendingReportBytes
+        val filename = pendingReportName
+        pendingReportBytes = null
+        if (resultCode != RESULT_OK || data?.data == null || bytes == null) return
+        try {
+            contentResolver.openOutputStream(data.data!!)?.use { output -> output.write(bytes) }
+                ?: throw IllegalStateException("Could not open the selected destination")
+            Toast.makeText(this, "Saved " + filename, Toast.LENGTH_LONG).show()
+        } catch (error: Exception) {
+            Log.e(TAG, "Unable to save report file", error)
+            Toast.makeText(this, "Report download failed: " + (error.message ?: "storage error"), Toast.LENGTH_LONG).show()
+        }
+    }
+
     // ---- insets ----
 
     private fun applySystemBarInsets() {
@@ -546,6 +657,7 @@ class MainActivity : Activity() {
 
     private companion object {
         const val TAG = "NEPSE Pulse"
+        const val REPORT_SAVE_REQUEST = 7412
         const val MAX_BANNER_ATTEMPTS = 3
         const val RETRY_DELAY_MS = 60_000L
 
