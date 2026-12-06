@@ -1748,3 +1748,52 @@ input:focus, select:focus, textarea:focus {
  .report-footer{left:7mm!important;right:7mm!important;bottom:5mm!important}
  .report-section,.report-chart-card,.report-sr-card,.report-stat-grid,.report-conclusion{break-inside:avoid!important;page-break-inside:avoid!important}
 }
+
+
+/* Daily report: compact, self-contained print pages with a persistent brand header. */
+.report-broker-card{padding:14px;border:1px solid rgba(148,170,202,.18);border-radius:14px;background:rgba(15,31,50,.78);margin:12px 0}
+.report-scan-host{display:flex;flex-direction:column;gap:9px}
+.report-scan-panel{padding:11px 13px;border:1px solid rgba(148,170,202,.18);border-radius:12px;background:rgba(15,31,50,.72);break-inside:avoid;page-break-inside:avoid}
+.report-scan-description{font-size:10px;color:#9bb0c7;margin:-4px 0 8px}
+.report-scan-chips{display:flex;flex-wrap:wrap;gap:6px}
+.report-scan-chip{padding:5px 8px;border-radius:7px;background:rgba(68,128,190,.16);border:1px solid rgba(120,166,218,.18);font-size:10px;color:#d8e8fa;font-family:var(--font-mono)}
+.report-broker-host{display:flex;flex-direction:column;gap:10px}
+.report-logo{display:block!important;visibility:visible!important;opacity:1!important;flex:0 0 38px;width:38px;height:38px;min-width:38px;min-height:38px;object-fit:contain}
+.report-symbol-cell .stock-mini-chart,.report-symbol-cell .mini-spark{display:block!important;visibility:visible!important}
+@media print{
+ @page{size:A4 portrait;margin:8mm}
+ html,body{background:#fff!important;color:#111!important;margin:0!important;padding:0!important;-webkit-print-color-adjust:exact!important;print-color-adjust:exact!important}
+ .app-shell,.main,.view,.screen,.screen-body{display:block!important;width:100%!important;max-width:none!important;min-width:0!important;margin:0!important;padding:0!important;overflow:visible!important}
+ .report-root{display:block!important;width:100%!important;max-width:none!important;margin:0!important;padding:0!important}
+ .report-page{display:block!important;position:relative!important;box-sizing:border-box!important;width:100%!important;min-height:0!important;height:auto!important;max-height:none!important;margin:0!important;padding:6mm 5mm 13mm!important;border:0!important;border-radius:0!important;box-shadow:none!important;overflow:visible!important;break-after:page!important;page-break-after:always!important;break-inside:avoid!important;page-break-inside:avoid!important}
+ .report-page:last-child{break-after:auto!important;page-break-after:auto!important}
+ .report-header{display:grid!important;grid-template-columns:42px minmax(0,1fr)!important;align-items:center!important;gap:6px!important;margin:0 0 9px!important;padding:0 0 8px!important;break-inside:avoid!important;page-break-inside:avoid!important}
+ .report-logo{display:block!important;visibility:visible!important;opacity:1!important;width:34px!important;height:34px!important;min-width:34px!important;min-height:34px!important;object-fit:contain!important}
+ .report-brand{grid-column:1!important;grid-row:1!important;font-size:0!important;letter-spacing:0!important}
+ .report-brand span{display:none!important}
+ .report-title{grid-column:2!important;grid-row:1!important;font-size:12px!important;line-height:1.2!important}
+ .report-subtitle{grid-column:2!important;grid-row:2!important;text-align:left!important;font-size:8px!important}
+ .report-date{grid-column:1/-1!important;font-size:8px!important;margin:0!important;text-align:right!important}
+ .report-cover-title{font-size:24px!important;margin:10px 0 4px!important}
+ .report-cover-sub{font-size:9px!important;margin-bottom:8px!important}
+ .report-stat-grid{grid-template-columns:repeat(3,minmax(0,1fr))!important;gap:5px!important;margin:7px 0!important}
+ .report-stat{padding:7px 8px!important;border-radius:7px!important;break-inside:avoid!important}
+ .report-stat-label{font-size:7px!important;margin-bottom:4px!important}
+ .report-stat-value{font-size:11px!important}
+ .report-section{margin:8px 0 10px!important;break-inside:avoid!important;page-break-inside:avoid!important}
+ .report-section-title{font-size:10px!important;margin:0 0 5px!important}
+ .report-chart-card,.report-sr-card,.report-broker-card,.report-conclusion,.report-news-item,.report-scan-panel{padding:8px!important;margin:7px 0!important;break-inside:avoid!important;page-break-inside:avoid!important}
+ .report-bar-row{grid-template-columns:105px 1fr 60px!important;gap:5px!important;font-size:8px!important}
+ .report-bar-track{height:6px!important}
+ .report-bar-name,.report-bar-value{font-size:7px!important}
+ .report-symbol-cell .mini-spark,.report-symbol-cell .stock-mini-chart{width:55px!important;height:15px!important}
+ .report-symbol-cell .mini-spark svg{width:55px!important;height:15px!important}
+ .report-scan-chip{font-size:7px!important;padding:3px 5px!important}
+ .report-scan-description,.report-news-detail,.report-news-meta,.report-note,.report-notes{font-size:8px!important;line-height:1.35!important}
+ .report-footer{position:static!important;left:auto!important;right:auto!important;bottom:auto!important;margin-top:10px!important;padding-top:5px!important;font-size:7px!important;break-inside:avoid!important}
+ .report-page table,.report-page .data-table{font-size:8px!important}
+ .report-page .data-table th,.report-page .data-table td{padding:4px 5px!important}
+ .report-page .report-chart-host{min-height:120px!important}
+ .report-page canvas,.report-page svg{max-width:100%!important}
+ .report-actions,.sidebar,.topbar,.bottom-nav,.page-head,.toast-host,.ad-container{display:none!important}
+}
