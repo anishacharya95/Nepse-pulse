@@ -2114,7 +2114,7 @@ input:focus,select:focus,textarea:focus{border-color:var(--np-blue)!important;bo
   <div class="market" style="display:none!important" aria-hidden="true">
     <div class="market-card"><div class="market-label">NEPSE Index</div><div class="market-value" id="marketStatusValue">OFFLINE</div><div class="change" id="marketStatusDetail">Connecting to market feed</div></div>
   </div>
-  <div class="feed-debug" id="feedDebug" style="display:none!important" aria-hidden="true"><div><b>Feed engine:</b> <span id="feedDebugText">YONEPSE public feed · freshness checked · offline cache</span></div></div>
+  <div class="feed-debug" id="feedDebug" style="display:none!important" aria-hidden="true"><div><b>Feed engine:</b> <span id="feedDebugText">Connected market feed · freshness checked · offline cache</span></div></div>
 
 <section id="pulse-home-market-dashboard" class="pulse-home-dashboard" aria-label="NEPSE market dashboard">
   <div class="pulse-intelligence-title">
@@ -6816,7 +6816,7 @@ window.addEventListener('error', function(e){
   try {
     if (location.protocol==='file:' || location.protocol==='content:') {
       const el=document.getElementById('feedDebugText');
-      if(el) el.textContent='Standalone mode · YONEPSE public feed · delayed data only';
+      if(el) el.textContent='Standalone mode · connected public market feed · delayed data only';
     }
   } catch(e){}
 })();
