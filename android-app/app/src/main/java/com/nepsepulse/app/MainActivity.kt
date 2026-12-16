@@ -214,6 +214,7 @@ class MainActivity : Activity() {
 
             override fun onPageFinished(view: WebView, url: String?) {
                 super.onPageFinished(view, url)
+                installNativeInterstitialNavigationHook()
                 val queued = pendingDeepLink
                 if (queued != null) {
                     pendingDeepLink = null
@@ -253,6 +254,27 @@ class MainActivity : Activity() {
         handleIntent(intent)
 
         initializeAds()
+    }
+
+    // Connect genuine in-app navigation actions to the native interstitial
+    // controller. The JS bridge is installed after each page load and guarded
+    // against duplicate listeners when the WebView reloads.
+    private fun installNativeInterstitialNavigationHook() {
+        val script = """
+            (function () {
+              if (window.__npNativeInterstitialHookInstalled) return;
+              window.__npNativeInterstitialHookInstalled = true;
+              document.addEventListener('click', function (event) {
+                var target = event.target && event.target.closest
+                  ? event.target.closest('.nav button, .feature-item, [data-ad-navigation]')
+                  : null;
+                if (!target || !window.NP_NATIVE_ADS ||
+                    typeof window.NP_NATIVE_ADS.requestInterstitial !== 'function') return;
+                window.NP_NATIVE_ADS.requestInterstitial();
+              }, true);
+            })();
+        """.trimIndent()
+        webView.evaluateJavascript(script, null)
     }
 
     // ---------------------------------------------------------------- advertising
