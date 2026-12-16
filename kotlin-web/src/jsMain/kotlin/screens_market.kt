@@ -1536,8 +1536,7 @@ fun marketStructureScreen(): HTMLElement {
         breadthGrid.appendChild(pair(if (payload?.breadthComplete == true) "Verified full-market coverage" else "Classified securities", if (verifiedCoverage > 0) integer(verifiedCoverage.toDouble()) + " securities" else "Unavailable"))
         breadthCard.appendChild(breadthGrid)
         if (verifiedCoverage > 0 && payload?.breadthComplete != true) {
-            val source = text(pick(payload, "breadthSource")) ?: "partial quote feed"
-            breadthCard.appendChild(el("p", "muted small", "Partial data · " + source + " · not a full-market total"))
+            breadthCard.appendChild(el("p", "muted small", "Partial data · not a verified full-market total"))
         }
         top.appendChild(breadthCard)
 
