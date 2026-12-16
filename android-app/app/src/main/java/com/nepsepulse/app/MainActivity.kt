@@ -18,8 +18,6 @@ import android.os.Handler
 import android.os.Looper
 import android.util.Log
 import android.view.View
-import android.view.Menu
-import android.view.MenuItem
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.LinearLayout
@@ -132,6 +130,17 @@ class MainActivity : Activity() {
 
         @JavascriptInterface
         fun isInterstitialReady(): Boolean = interstitial != null
+
+        @JavascriptInterface
+        fun showPrivacyOptions() {
+            runOnUiThread {
+                UserMessagingPlatform.showPrivacyOptionsForm(this@MainActivity) { formError ->
+                    if (formError != null) {
+                        Log.w(TAG, "Privacy options form error: " + formError.message)
+                    }
+                }
+            }
+        }
     }
 
     override fun onRequestPermissionsResult(
@@ -149,28 +158,6 @@ class MainActivity : Activity() {
                     "try { localStorage.setItem('np.news-notifications', '$state'); window.dispatchEvent(new Event('np-news-notification-permission')); } catch (e) {}",
                     null
                 )
-            }
-        }
-    }
-
-    override fun onCreateOptionsMenu(menu: Menu): Boolean {
-        menu.add(0, MENU_PRIVACY_OPTIONS, 0, "Privacy choices")
-            .setShowAsAction(MenuItem.SHOW_AS_ACTION_NEVER)
-        return true
-    }
-
-    override fun onOptionsItemSelected(item: MenuItem): Boolean {
-        if (item.itemId == MENU_PRIVACY_OPTIONS) {
-            showPrivacyOptions()
-            return true
-        }
-        return super.onOptionsItemSelected(item)
-    }
-
-    private fun showPrivacyOptions() {
-        UserMessagingPlatform.showPrivacyOptionsForm(this) { formError ->
-            if (formError != null) {
-                Log.w(TAG, "Privacy options form error: " + formError.message)
             }
         }
     }
@@ -713,7 +700,6 @@ class MainActivity : Activity() {
     private companion object {
         const val TAG = "NEPSE Pulse"
         const val REPORT_SAVE_REQUEST = 7412
-        const val MENU_PRIVACY_OPTIONS = 7413
         const val MAX_BANNER_ATTEMPTS = 3
         const val RETRY_DELAY_MS = 60_000L
 
