@@ -25,7 +25,7 @@ android {
         minSdk = 25
         targetSdk = 36
         versionCode = 12
-        versionName = "1.0"
+        versionName = "1"
         manifestPlaceholders["admobAppId"] = admobTestAppId
     }
 
