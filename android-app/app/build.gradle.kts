@@ -87,3 +87,5 @@ dependencies {
     implementation("com.google.android.gms:play-services-ads:25.6.0")
     implementation("com.google.android.ump:user-messaging-platform:4.0.0")
 }
+
+// Build trigger: Kotlin 2.5.0 toolchain and native ad placement verification.
