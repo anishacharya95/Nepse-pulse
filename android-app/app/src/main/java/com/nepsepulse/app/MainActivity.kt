@@ -302,7 +302,7 @@ class MainActivity : Activity() {
         bannerRequested = true
 
         val widthDp = (resources.displayMetrics.widthPixels / resources.displayMetrics.density).toInt()
-        val adSize = AdSize.getCurrentOrientationAnchoredAdaptiveBannerAdSize(this, widthDp)
+        val adSize = AdSize.getLargeAnchoredAdaptiveBannerAdSize(this, widthDp)
 
         val adView = AdView(this)
         adView.adUnitId = BuildConfig.ADMOB_BANNER_UNIT_ID
@@ -407,7 +407,6 @@ class MainActivity : Activity() {
             this,
             BuildConfig.ADMOB_APP_OPEN_UNIT_ID,
             AdRequest.Builder().build(),
-            AppOpenAd.APP_OPEN_AD_ORIENTATION_PORTRAIT,
             object : AppOpenAd.AppOpenAdLoadCallback() {
                 override fun onAdLoaded(ad: AppOpenAd) {
                     appOpenLoading = false
