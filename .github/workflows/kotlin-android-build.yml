@@ -5,6 +5,7 @@ on:
     branches: [kotlin-migration]
     paths:
       - "kotlin-web/src/jsMain/kotlin/**"
+      - "android-app/app/build.gradle.kts"
   workflow_dispatch:
 
 permissions:
