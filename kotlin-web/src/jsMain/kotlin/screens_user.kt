@@ -1180,10 +1180,8 @@ fun profileScreen(): HTMLElement {
         privacyLink.setAttribute("rel", "noopener")
         links.appendChild(privacyLink)
         links.appendChild(actionButton("Privacy choices", "ghost", "shield-check") {
-            val nativeAds = js("window.NP_NATIVE_ADS") as dynamic
-            if (nativeAds != null && jsTypeOf(nativeAds.showPrivacyOptions) == "function") {
-                nativeAds.showPrivacyOptions()
-            } else {
+            val opened = js("!!(window.NP_NATIVE_ADS && typeof window.NP_NATIVE_ADS.showPrivacyOptions === 'function' && (window.NP_NATIVE_ADS.showPrivacyOptions(), true))") as Boolean
+            if (!opened) {
                 toast("Privacy choices are available in the Android app.", "info")
             }
         })
