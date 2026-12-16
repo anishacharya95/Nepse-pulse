@@ -6,6 +6,7 @@ on:
     paths:
       - "kotlin-web/src/jsMain/kotlin/**"
       - "android-app/app/build.gradle.kts"
+      - "android-app/app/src/main/java/com/nepsepulse/app/MainActivity.kt"
   workflow_dispatch:
 
 permissions:
