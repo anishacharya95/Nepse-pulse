@@ -24,7 +24,7 @@ android {
         applicationId = "com.nepsepulse.app"
         minSdk = 25
         targetSdk = 36
-        versionCode = 12
+        versionCode = 13
         versionName = "1"
         manifestPlaceholders["admobAppId"] = admobTestAppId
     }
@@ -83,6 +83,6 @@ android {
 
 dependencies {
     // Google Mobile Ads (AdMob) + User Messaging Platform for consent.
-    implementation("com.google.android.gms:play-services-ads:23.6.0")
-    implementation("com.google.android.ump:user-messaging-platform:3.1.0")
+    implementation("com.google.android.gms:play-services-ads:25.6.0")
+    implementation("com.google.android.ump:user-messaging-platform:4.0.0")
 }
