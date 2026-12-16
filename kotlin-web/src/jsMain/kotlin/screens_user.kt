@@ -1179,6 +1179,14 @@ fun profileScreen(): HTMLElement {
         privacyLink.setAttribute("target", "_blank")
         privacyLink.setAttribute("rel", "noopener")
         links.appendChild(privacyLink)
+        links.appendChild(actionButton("Privacy choices", "ghost", "shield-check") {
+            val nativeAds = js("window.NP_NATIVE_ADS") as dynamic
+            if (nativeAds != null && jsTypeOf(nativeAds.showPrivacyOptions) == "function") {
+                nativeAds.showPrivacyOptions()
+            } else {
+                toast("Privacy choices are available in the Android app.", "info")
+            }
+        })
         links.appendChild(actionButton("Request account deletion", "danger", "trash") {
             Auth.openDeleteAccount()
         })
