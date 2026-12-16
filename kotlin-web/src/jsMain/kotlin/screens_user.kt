@@ -549,11 +549,12 @@ fun eventsScreen(kind: String): HTMLElement {
                 row.appendChild(input)
                 row.appendChild(actionButton("Reload", "ghost", "refresh") { paint(true) })
                 toolbar.appendChild(row)
-                val source = text(pick(payload, "source")) ?: "CDSC current issue feed"
+                // Keep feed providers integrated, but do not expose provider/fallback
+                // names in the IPO UI. News is the only screen that displays sources.
                 toolbar.appendChild(el(
                     "p",
                     "muted small",
-                    integer(issues.size.toDouble()) + " current/upcoming issues · " + source + " · checked " + checkedAt
+                    integer(issues.size.toDouble()) + " current/upcoming issues · checked " + checkedAt
                 ))
                 wrap.appendChild(toolbar)
                 val listHost = el("div", "event-list")
