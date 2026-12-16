@@ -3,6 +3,7 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
+// Release pipeline: Android versionCode 13 / versionName 1; Google Mobile Ads SDK 25.6.0.
 // AdMob identifiers that already exist in this repository (see the Android CI
 // workflows). Production values are never invented. Google's official test
 // identifiers are used for every non-release build so development traffic can
