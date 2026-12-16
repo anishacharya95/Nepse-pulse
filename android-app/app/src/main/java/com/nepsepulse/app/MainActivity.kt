@@ -18,6 +18,8 @@ import android.os.Handler
 import android.os.Looper
 import android.util.Log
 import android.view.View
+import android.view.Menu
+import android.view.MenuItem
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.LinearLayout
@@ -66,6 +68,9 @@ class MainActivity : Activity() {
     private var appOpenShowing = false
     private var lastAppOpenShownAt = 0L
     private var backgroundedAt = 0L
+
+    // UMP must complete before the Mobile Ads SDK is initialized.
+    private var adsInitializationStarted = false
 
     // A deep link can launch a cold process before the WebView has loaded the
     // Kotlin app, so it is queued until onPageFinished.
@@ -144,6 +149,28 @@ class MainActivity : Activity() {
                     "try { localStorage.setItem('np.news-notifications', '$state'); window.dispatchEvent(new Event('np-news-notification-permission')); } catch (e) {}",
                     null
                 )
+            }
+        }
+    }
+
+    override fun onCreateOptionsMenu(menu: Menu): Boolean {
+        menu.add(0, MENU_PRIVACY_OPTIONS, 0, "Privacy choices")
+            .setShowAsAction(MenuItem.SHOW_AS_ACTION_NEVER)
+        return true
+    }
+
+    override fun onOptionsItemSelected(item: MenuItem): Boolean {
+        if (item.itemId == MENU_PRIVACY_OPTIONS) {
+            showPrivacyOptions()
+            return true
+        }
+        return super.onOptionsItemSelected(item)
+    }
+
+    private fun showPrivacyOptions() {
+        UserMessagingPlatform.showPrivacyOptionsForm(this) { formError ->
+            if (formError != null) {
+                Log.w(TAG, "Privacy options form error: " + formError.message)
             }
         }
     }
@@ -280,9 +307,8 @@ class MainActivity : Activity() {
     // ---------------------------------------------------------------- advertising
 
     private fun initializeAds() {
-        MobileAds.initialize(this) {
-            requestConsentThenLoad()
-        }
+        // Always refresh UMP consent information before initializing Mobile Ads.
+        requestConsentThenLoad()
     }
 
     private fun requestConsentThenLoad() {
@@ -297,24 +323,32 @@ class MainActivity : Activity() {
                     if (formError != null) {
                         Log.w(TAG, "Consent form error: " + formError.message)
                     }
-                    if (consentInformation.canRequestAds()) {
-                        showBanner()
-                        loadInterstitial()
-                        loadAppOpen()
-                    } else {
-                        Log.i(TAG, "Ads not requested: consent unavailable")
-                    }
+                    initializeMobileAdsIfAllowed(consentInformation.canRequestAds())
                 }
             },
             { requestError ->
                 Log.w(TAG, "Consent update failed: " + requestError.message)
-                if (consentInformation.canRequestAds()) {
-                    showBanner()
-                    loadInterstitial()
-                    loadAppOpen()
-                }
+                // UMP permits ads after an update failure only when a prior
+                // consent state already allows ad requests.
+                initializeMobileAdsIfAllowed(consentInformation.canRequestAds())
             }
         )
+    }
+
+    private fun initializeMobileAdsIfAllowed(canRequestAds: Boolean) {
+        if (!canRequestAds) {
+            Log.i(TAG, "Ads not requested: consent unavailable")
+            return
+        }
+        if (adsInitializationStarted || isFinishing || isDestroyed) return
+        adsInitializationStarted = true
+        MobileAds.initialize(this) {
+            runOnUiThread {
+                showBanner()
+                loadInterstitial()
+                loadAppOpen()
+            }
+        }
     }
 
     // ---- banner ----
@@ -679,6 +713,7 @@ class MainActivity : Activity() {
     private companion object {
         const val TAG = "NEPSE Pulse"
         const val REPORT_SAVE_REQUEST = 7412
+        const val MENU_PRIVACY_OPTIONS = 7413
         const val MAX_BANNER_ATTEMPTS = 3
         const val RETRY_DELAY_MS = 60_000L
 
